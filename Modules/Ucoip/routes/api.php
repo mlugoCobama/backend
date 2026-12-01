@@ -46,7 +46,7 @@ Route::middleware(['auth:sanctum'])->prefix('ucoip')->group(function () {
     Route::apiResource('servicios', ServiciosController::class)->names('servicios');
     Route::apiResource('resguardos', ResguardosController::class)->names('resguardos');
     Route::apiResource('tokens-agencias', TokensAgenciaController::class)->names('tokens-agencias');
-    Route::apiResource('empresas', EmpresasController::class)->names('empresas');
+    Route::apiResource('empresas', EmpresasController::class)->names('empresas-ucoip');
     Route::apiResource('tokens-ucoip', AsignacionTokensController::class)->names('tokens-ucoip');
     Route::apiResource('sistema-ucoip', AsignacionSistemaController::class)->names('sistemas-ucoip');
     Route::apiResource('recurso-ucoip', AsignacionRecursoController::class)->names('recurso-ucoip');

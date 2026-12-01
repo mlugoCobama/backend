@@ -9,5 +9,6 @@
     "TarjetaClientes": true,
     "Volumetricos": true,
     "Pld": true,
-    "ParqueVehicular": true
+    "ParqueVehicular": true,
+    "Ubos": true
 }

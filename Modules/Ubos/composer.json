@@ -1,0 +1,30 @@
+{
+    "name": "nwidart/ubos",
+    "description": "",
+    "authors": [
+        {
+            "name": "Nicolas Widart",
+            "email": "n.widart@gmail.com"
+        }
+    ],
+    "extra": {
+        "laravel": {
+            "providers": [],
+            "aliases": {
+
+            }
+        }
+    },
+    "autoload": {
+        "psr-4": {
+            "Modules\\Ubos\\": "app/",
+            "Modules\\Ubos\\Database\\Factories\\": "database/factories/",
+            "Modules\\Ubos\\Database\\Seeders\\": "database/seeders/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Modules\\Ubos\\Tests\\": "tests/"
+        }
+    }
+}

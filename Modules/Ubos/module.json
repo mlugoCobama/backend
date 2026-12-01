@@ -1,0 +1,11 @@
+{
+    "name": "Ubos",
+    "alias": "ubos",
+    "description": "",
+    "keywords": [],
+    "priority": 0,
+    "providers": [
+        "Modules\\Ubos\\Providers\\UbosServiceProvider"
+    ],
+    "files": []
+}
