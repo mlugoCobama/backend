@@ -37,7 +37,7 @@ Route::middleware(['auth:sanctum'])->prefix('nissan')->group(function () {
     Route::post('datos-venta/validados', [DatosVentaController::class, 'storeValidados'])->name('datos-venta-validados');
     Route::post('datos-venta/bdc', [DatosVentaController::class, 'updatePartidaBDC'])->name('datos-venta-bdc');
     Route::post('datos-venta/validados_bdc', [DatosVentaController::class, 'updatePartidaValidacionBDC'])->name('datos-venta-validados-bdc');
-    Route::get('datos-venta/pagado/{id}', [DatosVentaController::class, 'updatePartidaPagado'])->name('datos-venta-validados');
+    Route::get('datos-venta/pagado/{id}', [DatosVentaController::class, 'updatePartidaPagado'])->name('datos-venta-pagado');
 });
 
 Route::get('nissan/comisiones/{f_inicial}/{f_final}', [ComisionesController::class, 'index'])->name('nissan-comisiones.index');
@@ -45,5 +45,5 @@ Route::get('nissan/porcentajes', [ComisionesController::class, 'getPorcentajes']
 
 Route::get('autos/libro-ventas/{estatus}/{agencia}/{tipoVenta}/{fechaInicio}/{fechaFin}/{vendedor}', [ComisionesController::class, 'getDatosVentas'])->name('autos-comisiones.getLibroVentas');
 Route::get('autos/descarga-libro-ventas/{estatus}/{agencia}/{tipoVenta}/{fechaInicio}/{fechaFin}/{vendedor}', [ComisionesController::class, 'downloadReporte'])->name('autos-comisiones.downloadLibroVentas');
-Route::post('/cargar-csv', [VendedorController::class, 'importCsv']);
+Route::post('/cargar-csv', [VendedorController::class, 'importCsv'])->name('nissan.vendedor.importCsv');
 
