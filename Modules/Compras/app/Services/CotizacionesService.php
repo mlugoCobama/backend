@@ -191,7 +191,7 @@ class CotizacionesService
             $cotizacionesDisponibles = CotizacionesProveedores::where('cotizaciones_id', $cotizacion->id)->get();
             $solicitud = SolicitudesCompra::findOrFail($id);
             if ($solicitud->auto_admin === 1 && $solicitud->auto_gg === 1) {
-                $solicitud->estatus = EstatusSolicitud::EN_COTIZACION;
+                $solicitud->estatus = EstatusSolicitud::EN_ORDEN_COMPRA;
                 $solicitud->save();
 
                 if ($cotizacionesDisponibles->isNotEmpty()) {

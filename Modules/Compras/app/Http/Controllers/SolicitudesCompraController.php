@@ -2,9 +2,7 @@
 
 namespace Modules\Compras\Http\Controllers;
 
-use App\Enums\EstatusOrdenCompra;
 use App\Http\Controllers\Controller;
-use App\Enums\EstatusSolicitud;
 use Illuminate\Http\Request;
 use App\Models\LogEventos;
 
@@ -13,8 +11,6 @@ use Modules\Compras\Models\SolicitudesCompra;
 use Modules\Compras\Models\DetalleSolicitud;
 use Modules\Compras\Models\Cotizaciones;
 use Modules\Compras\Models\CotizacionesProveedores;
-use Modules\Compras\Models\DetallesCotizacion;
-use Modules\Compras\Models\Proveedores;
 
 //Transformers
 use Modules\Compras\Transformers\DetalleSolicitudCompraResource;

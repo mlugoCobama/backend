@@ -369,7 +369,7 @@ class CotizacionesController extends Controller
 
                 if (($autorizacionesBase && $solicitudCompra->tipo != 2)
                     || ($autorizacionesBase && $solicitudCompra->tipo == 2 && $solicitudCompra->auto_macro == 1)) {
-                    $solicitudCompra->estatus = 3;
+                    $solicitudCompra->estatus = EstatusSolicitud::EN_ORDEN_COMPRA;
                 }
 
                 $solicitudCompra->save();

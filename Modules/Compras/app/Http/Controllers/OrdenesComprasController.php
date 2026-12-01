@@ -93,11 +93,12 @@ class OrdenesComprasController extends Controller
                             $this->ordenCompraService->actualizarOrdenCompra($ocExistente, $data);
                         }
                 }else{
-                    $this->ordenCompraService->storeOrden($data);
+                    $ocExistente = $this->ordenCompraService->storeOrden($data);
                     $this->cotizacionesService->cotizacionProveedorSeleccionada($data['id_cotizacion_prov']);
                 }
 
-                $this->statusService->actStatusSolicitudToOrden($data['id_solicitud_compra'], $data);
+                 $this->ordenCompraService->autorizarOrdenCompra($ocExistente->id);
+                // $this->statusService->actStatusSolicitudToOrden($data['id_solicitud_compra'], $data);
 
             DB::commit();
 

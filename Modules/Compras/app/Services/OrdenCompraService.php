@@ -75,6 +75,8 @@ class OrdenCompraService{
         $ordenCompra->fecha_entrega = $data["fechaEntrega"];
         $ordenCompra->total_orden = $this->calcularTotalOrden($data['id_cotizacion_prov'] ?? $data['idCotProv']) ?? null;
         $ordenCompra->save();
+
+        return $ordenCompra;
     }
 
 
@@ -361,7 +363,6 @@ class OrdenCompraService{
         public function autorizarOrdenCompra($idOrdenCompra){
             $orden = OrdenCompra::find($idOrdenCompra);
                 // Evento de autorizacion
-                $this->statusService->actStatusOrdenSolicitud( $orden->id, EstatusOrdenCompra::AUTORIZADA, EstatusSolicitud::AUTORIZADA);
 
             if($orden->modo_pago == 1){
                 // Si es de  contado solicitar pago
