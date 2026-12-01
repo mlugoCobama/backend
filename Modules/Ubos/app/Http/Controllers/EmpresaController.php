@@ -31,6 +31,7 @@ class EmpresaController extends Controller
             'codigo'       => 'required|string|max:20|unique:empresas,codigo',
             'razon_social' => 'required|string|max:150',
             'rfc'          => 'nullable|string|max:13',
+            'consolidado'  => 'nullable|string|max:50',
             'activo'       => 'boolean',
         ]);
 
@@ -51,6 +52,7 @@ class EmpresaController extends Controller
             'codigo'       => ['sometimes', 'string', 'max:20', Rule::unique('empresas', 'codigo')->ignore($empresa->id)],
             'razon_social' => 'sometimes|string|max:150',
             'rfc'          => 'nullable|string|max:13',
+            'consolidado'  => 'nullable|string|max:50',
             'activo'       => 'boolean',
         ]);
 

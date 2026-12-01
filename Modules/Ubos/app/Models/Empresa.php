@@ -12,7 +12,7 @@ class Empresa extends Model
     protected $connection = 'ubos';
 
     protected $fillable = [
-        'giro_id', 'codigo', 'razon_social', 'rfc', 'activo',
+        'giro_id', 'codigo', 'razon_social', 'rfc', 'consolidado', 'activo',
     ];
 
     protected $casts = [

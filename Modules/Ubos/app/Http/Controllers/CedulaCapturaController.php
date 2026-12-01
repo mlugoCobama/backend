@@ -159,16 +159,18 @@ class CedulaCapturaController extends Controller
     }
 
     /**
-     * Sincroniza la Balanza directamente ejecutando a3web.co_rep_balanza_comprobacion en la conexión a3
-     * (o recibiendo movimientos si se envían manualmente), actualiza las Cédulas (Costo, Gastos, Ingresos),
-     * recalcula el UBO y devuelve la Balanza para pintarla en pantalla.
+     * Sincroniza la Balanza directamente ejecutando en la conexión `a3`:
+     * - `a3web.co_com_balanza_comprobacion` si la Unidad Operativa (o su Empresa) tiene valor en `consolidado`,
+     * - `a3web.co_rep_balanza_comprobacion` en caso contrario (o recibiendo `movimientos` si se envían manualmente).
+     * Actualiza las Cédulas (Costo, Gastos, Ingresos), recalcula el UBO y devuelve la Balanza para pintarla en pantalla.
      */
     public function sincronizarBalanza(Request $request, BalanzaImportService $service): JsonResponse
     {
         $validated = $request->validate([
             'unidad_operativa_id' => 'required|integer|exists:ubos.unidades_operativas,id',
+            'codigo'              => 'nullable|string|max:30',
             'empresa_id'          => 'nullable|integer',
-            'codigo'              => 'nullable|integer',
+            'consolidado'         => 'nullable|string|max:50',
             'anio'                => 'required|integer|min:2020|max:2050',
             'mes'                 => 'required|integer|min:1|max:12',
             'cuenta_inicial'      => 'nullable|string|max:35',
@@ -193,32 +195,48 @@ class CedulaCapturaController extends Controller
 
         $periodo->load('unidadOperativa.empresa');
 
-        // Si no se enviaron movimientos en el body, se consulta directo en la BD a3 con la función de PostgreSQL
+        $grupoConsolidado = $periodo->unidadOperativa
+            ? $service->resolverGrupoConsolidado($periodo->unidadOperativa, $validated['consolidado'] ?? null)
+            : (isset($validated['consolidado']) && trim($validated['consolidado']) !== '' ? trim($validated['consolidado']) : null);
+
+        // Si no se enviaron movimientos en el body, se consulta directo en la BD `a3` con la función de PostgreSQL
         if (!empty($validated['movimientos'])) {
             $service->importarYSincronizar($periodo, $validated['movimientos']);
         } else {
-            $empresaA3Id   = isset($validated['empresa_id']) ? (int) $validated['empresa_id'] : (int) $periodo->unidadOperativa->empresa_id;
-            $codigo        = isset($validated['codigo']) ? (int) $validated['codigo'] : 0;
+            // Tomar primero el `codigo` enviado desde el select (ej. "12" o "PLANTA_12") o el de la Unidad Operativa
+            $codigoRaw = $validated['codigo'] ?? $periodo->unidadOperativa->codigo ?? null;
+            $empresaA3Id = ($codigoRaw !== null && is_numeric($codigoRaw))
+                ? (int) $codigoRaw
+                : (isset($validated['empresa_id']) ? (int) $validated['empresa_id'] : (int) $periodo->unidadOperativa->empresa_id);
+
             $cuentaInicial = $validated['cuenta_inicial'] ?? '0000-0000-0000-0000-0000';
             $cuentaFinal   = $validated['cuenta_final'] ?? '9999-9999-9999-9999-9999';
             $nivelMaximo   = isset($validated['nivel_maximo']) ? (int) $validated['nivel_maximo'] : 5;
 
             $service->sincronizarDesdeA3(
                 $periodo,
-                $codigo,
+                $empresaA3Id,
                 $cuentaInicial,
                 $cuentaFinal,
-                $nivelMaximo
+                $nivelMaximo,
+                true,
+                $grupoConsolidado
             );
         }
 
         $periodoFresca = $periodo->fresh(['unidadOperativa.empresa']);
         $balanza = $service->obtenerBalanzaFormateada($periodoFresca);
 
+        $mensaje = $grupoConsolidado !== null
+            ? "Balanza consolidada (grupo {$grupoConsolidado}) sincronizada desde A3 (" . count($balanza) . ' cuentas), cédulas actualizadas y UBO recalculado correctamente.'
+            : 'Balanza sincronizada desde A3 (' . count($balanza) . ' cuentas), cédulas actualizadas y UBO recalculado correctamente.';
+
         return response()->json([
-            'message'            => 'Balanza sincronizada desde A3 (' . count($balanza) . ' cuentas), cédulas actualizadas y UBO recalculado correctamente.',
+            'message'            => $mensaje,
             'periodo'            => $periodoFresca,
             'unidad_operativa'   => $periodoFresca->unidadOperativa,
+            'modo_balanza'       => $grupoConsolidado !== null ? 'CONSOLIDADA' : 'INDIVIDUAL',
+            'consolidado'        => $grupoConsolidado,
             'cuentas_procesadas' => count($balanza),
             'validaciones'       => $this->calcularValidacionesCuadre($periodoFresca),
             'balanza'            => $balanza,

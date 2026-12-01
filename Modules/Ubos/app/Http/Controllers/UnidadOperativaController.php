@@ -37,6 +37,7 @@ class UnidadOperativaController extends Controller
             'unidad_medida'         => 'required|in:KG,LT,UNIDADES',
             'prefijo_centro_costos' => 'nullable|string|max:20',
             'orden_consolidado'     => 'required|integer|min:1',
+            'consolidado'           => 'nullable|string|max:50',
             'activo'                => 'boolean',
         ]);
 
@@ -60,6 +61,7 @@ class UnidadOperativaController extends Controller
             'unidad_medida'         => 'sometimes|in:KG,LT,UNIDADES',
             'prefijo_centro_costos' => 'nullable|string|max:20',
             'orden_consolidado'     => 'sometimes|integer|min:1',
+            'consolidado'           => 'nullable|string|max:50',
             'activo'                => 'boolean',
         ]);
 

@@ -293,14 +293,21 @@ class BalanzaImportService
     }
 
     /**
-     * Consulta directamente la función `a3web.co_rep_balanza_comprobacion` en la conexión `a3`,
-     * importa las cuentas en `balanza_movimientos`, sincroniza todas las cédulas y recalcula el UBO.
+     * Consulta directamente en la conexión `a3` la función correspondiente:
+     * - Si la Unidad Operativa (o su Empresa como respaldo) tiene valor en `consolidado`,
+     *   ejecuta `a3web.co_com_balanza_comprobacion` enviando únicamente `ejercicioParams`,
+     *   `periodoMesParams` y `grupoParams`.
+     * - En caso contrario, ejecuta `a3web.co_rep_balanza_comprobacion` (balanza individual).
+     *
+     * Importa las cuentas en `balanza_movimientos`, sincroniza todas las cédulas y recalcula el UBO.
      *
      * @param PeriodoMensual $periodo
-     * @param int|null $empresaA3Id ID de la empresa en A3 (por defecto usa empresa_id de la Unidad Operativa)
-     * @param string $cuentaInicial Cuenta inicial para el SP de A3
-     * @param string $cuentaFinal Cuenta final para el SP de A3
-     * @param int $nivelMaximo Nivel máximo de desglose (por defecto 5)
+     * @param int|null $empresaA3Id ID de la empresa en A3 (solo aplica para balanza individual)
+     * @param string $cuentaInicial Cuenta inicial para el SP individual de A3
+     * @param string $cuentaFinal Cuenta final para el SP individual de A3
+     * @param int $nivelMaximo Nivel máximo de desglose (solo aplica para SP individual)
+     * @param bool $recalcular Si es true, ejecuta el recálculo del snapshot UBO al finalizar el mes
+     * @param string|null $grupoConsolidadoOverride Override opcional para `grupoParams` (por defecto lee BD)
      * @return int Total de cuentas obtenidas e importadas
      */
     public function sincronizarDesdeA3(
@@ -308,39 +315,92 @@ class BalanzaImportService
         ?int $empresaA3Id = null,
         string $cuentaInicial = '0000-0000-0000-0000-0000',
         string $cuentaFinal = '9999-9999-9999-9999-9999',
-        int $nivelMaximo = 5
+        int $nivelMaximo = 5,
+        bool $recalcular = true,
+        ?string $grupoConsolidadoOverride = null
     ): int {
-        $periodo->loadMissing('unidadOperativa');
+        $periodo->loadMissing('unidadOperativa.empresa');
 
-        $idEmpresa = $empresaA3Id !== null
-            ? (int) $empresaA3Id
-            : (int) ($periodo->unidadOperativa->empresa_id ?? $periodo->unidad_operativa_id);
         $ejercicio = (int) $periodo->anio;
         $mes       = (int) $periodo->mes;
-        $nivelMax  = (int) $nivelMaximo;
 
-        $registros = DB::connection('a3')->select(
-            'SELECT * FROM a3web.co_rep_balanza_comprobacion(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-            [
-                $idEmpresa,
-                $ejercicio,
-                $mes,
-                $cuentaInicial,
-                $cuentaFinal,
-                $nivelMax,
-                false,
-                false,
-                false,
-                false,
-            ]
+        $grupoConsolidado = $periodo->unidadOperativa
+            ? $this->resolverGrupoConsolidado($periodo->unidadOperativa, $grupoConsolidadoOverride)
+            : ($grupoConsolidadoOverride !== null && trim($grupoConsolidadoOverride) !== ''
+                ? trim($grupoConsolidadoOverride)
+                : null);
+
+        if ($grupoConsolidado !== null) {
+            $registros = DB::connection('a3')->select(
+                'SELECT * FROM a3web.co_con_balanza_comprobacion(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                [
+                    $ejercicio,
+                    $mes,
+                    $grupoConsolidado,
+                    false,
+                    false,
+                    false,
+                    '0100',
+                    '0951-0002',
+                    false,
+                    false
+                ]
+            );
+        } else {
+            $idEmpresa = $periodo->unidadOperativa
+                ? $this->resolverEmpresaA3Id($periodo->unidadOperativa, $empresaA3Id)
+                : (int) ($empresaA3Id ?? $periodo->unidad_operativa_id);
+            $nivelMax = (int) $nivelMaximo;
+
+            $registros = DB::connection('a3')->select(
+                'SELECT * FROM a3web.co_rep_balanza_comprobacion(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                [
+                    $idEmpresa,
+                    $ejercicio,
+                    $mes,
+                    $cuentaInicial,
+                    $cuentaFinal,
+                    $nivelMax,
+                    false,
+                    false,
+                    false,
+                    false,
+                ]
+            );
+        }
+
+        // DB::select devuelve objetos stdClass; normalizamos claves a minúsculas para importarYSincronizar
+        $filas = array_map(
+            static fn ($row): array => array_change_key_case((array) $row, CASE_LOWER),
+            $registros
         );
 
-        // DB::select devuelve objetos stdClass; los convertimos a arreglos asociativos para importarYSincronizar
-        $filas = array_map(static fn ($row): array => (array) $row, $registros);
-
-        $this->importarYSincronizar($periodo, $filas);
+        $this->importarYSincronizar($periodo, $filas, $recalcular);
 
         return count($filas);
+    }
+
+    /**
+     * Resuelve el código/grupo de balanza consolidada (`grupoParams` para `a3web.co_com_balanza_comprobacion`).
+     * Prioridad: override explícito -> unidades_operativas.consolidado -> empresas.consolidado.
+     * Si ambos son NULL o vacíos, devuelve null para utilizar la balanza individual.
+     */
+    public function resolverGrupoConsolidado(UnidadOperativa $unidad, ?string $grupoOverride = null): ?string
+    {
+        if ($grupoOverride !== null && trim($grupoOverride) !== '') {
+            return trim($grupoOverride);
+        }
+
+        if ($unidad->consolidado !== null && trim((string) $unidad->consolidado) !== '') {
+            return trim((string) $unidad->consolidado);
+        }
+
+        $unidad->loadMissing('empresa');
+        if ($unidad->empresa && $unidad->empresa->consolidado !== null && trim((string) $unidad->empresa->consolidado) !== '') {
+            return trim((string) $unidad->empresa->consolidado);
+        }
+
+        return null;
     }
 
     /**

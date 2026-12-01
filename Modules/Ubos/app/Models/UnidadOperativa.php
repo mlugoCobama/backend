@@ -16,7 +16,7 @@ class UnidadOperativa extends Model
 
     protected $fillable = [
         'empresa_id', 'giro_id', 'codigo', 'nombre',
-        'unidad_medida', 'prefijo_centro_costos', 'orden_consolidado', 'activo',
+        'unidad_medida', 'prefijo_centro_costos', 'orden_consolidado', 'consolidado', 'activo',
     ];
 
     protected $casts = [

@@ -28,6 +28,7 @@ class SincronizarBalanzaAnual extends Command
                             {--empresa= : ID o código de la Empresa a sincronizar}
                             {--unidad= : ID o código de una Unidad Operativa (Planta) específica}
                             {--a3-empresa= : ID de empresa en A3 (opcional, por defecto se toma del código o empresa_id)}
+                            {--consolidado= : Valor para grupoParams en a3web.co_com_balanza_comprobacion (opcional, por defecto se lee de BD)}
                             {--todas : Sincronizar todas las empresas / unidades operativas activas}
                             {--mes-inicio=1 : Mes inicial a sincronizar (1 al 12)}
                             {--mes-fin=12 : Mes final a sincronizar (1 al 12)}
@@ -70,11 +71,14 @@ class SincronizarBalanzaAnual extends Command
             return self::FAILURE;
         }
 
-        $cuentaInicial   = (string) $this->option('cuenta-inicial');
-        $cuentaFinal     = (string) $this->option('cuenta-final');
-        $nivelMaximo     = (int) $this->option('nivel');
-        $a3EmpresaOption = $this->option('a3-empresa') !== null && $this->option('a3-empresa') !== ''
+        $cuentaInicial     = (string) $this->option('cuenta-inicial');
+        $cuentaFinal       = (string) $this->option('cuenta-final');
+        $nivelMaximo       = (int) $this->option('nivel');
+        $a3EmpresaOption   = $this->option('a3-empresa') !== null && $this->option('a3-empresa') !== ''
             ? (int) $this->option('a3-empresa')
+            : null;
+        $consolidadoOption = $this->option('consolidado') !== null && trim((string) $this->option('consolidado')) !== ''
+            ? trim((string) $this->option('consolidado'))
             : null;
 
         $unidades = $this->resolverUnidadesOperativas();
@@ -96,13 +100,19 @@ class SincronizarBalanzaAnual extends Command
         /** @var UnidadOperativa $unidad */
         foreach ($unidades as $unidad) {
             $unidad->loadMissing('empresa');
-            $empresaA3Id = $balanzaService->resolverEmpresaA3Id($unidad, $a3EmpresaOption);
+            $empresaA3Id      = $balanzaService->resolverEmpresaA3Id($unidad, $a3EmpresaOption);
+            $grupoConsolidado = $balanzaService->resolverGrupoConsolidado($unidad, $consolidadoOption);
+            $origenA3Etiqueta = $grupoConsolidado !== null
+                ? "GRUPO: {$grupoConsolidado}"
+                : (string) $empresaA3Id;
             $nombreEmpresa = $unidad->empresa->razon_social ?? 'Sin Empresa';
 
             $this->newLine();
             $this->components->twoColumnDetail(
                 "<fg=cyan;options=bold>{$unidad->nombre}</> (Código: {$unidad->codigo} | Empresa: {$nombreEmpresa})",
-                "ID Empresa A3: <fg=yellow;options=bold>{$empresaA3Id}</>"
+                $grupoConsolidado !== null
+                    ? "CONSOLIDADA | Grupo A3: <fg=magenta;options=bold>{$grupoConsolidado}</>"
+                    : "INDIVIDUAL | ID Empresa A3: <fg=yellow;options=bold>{$empresaA3Id}</>"
             );
 
             $totalMeses = ($mesFin - $mesInicio) + 1;
@@ -142,7 +152,8 @@ class SincronizarBalanzaAnual extends Command
                         $cuentaInicial,
                         $cuentaFinal,
                         $nivelMaximo,
-                        false
+                        false,
+                        $grupoConsolidado
                     );
 
                     $duracionMs = round((microtime(true) - $inicio) * 1000);
@@ -151,7 +162,7 @@ class SincronizarBalanzaAnual extends Command
                     $resumenFilas[] = [
                         $unidad->codigo,
                         $unidad->nombre,
-                        $empresaA3Id,
+                        $origenA3Etiqueta,
                         sprintf('%02d - %s', $mes, $nombreMes),
                         number_format($cuentasImportadas),
                         $cuentasImportadas > 0 ? 'OK' : 'SIN MOVIMIENTOS',
@@ -164,7 +175,7 @@ class SincronizarBalanzaAnual extends Command
                     $resumenFilas[] = [
                         $unidad->codigo,
                         $unidad->nombre,
-                        $empresaA3Id,
+                        $origenA3Etiqueta,
                         sprintf('%02d - %s', $mes, $nombreMes),
                         '0',
                         'ERROR: ' . mb_strimwidth($e->getMessage(), 0, 55, '...'),
@@ -194,7 +205,7 @@ class SincronizarBalanzaAnual extends Command
 
         $this->newLine();
         $this->table(
-            ['Código', 'Unidad Operativa', 'ID A3', 'Mes', 'Cuentas', 'Estatus', 'Tiempo'],
+            ['Código', 'Unidad Operativa', 'ID A3 / Grupo', 'Mes', 'Cuentas', 'Estatus', 'Tiempo'],
             $resumenFilas
         );
 
