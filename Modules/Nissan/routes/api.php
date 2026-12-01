@@ -37,7 +37,7 @@ Route::middleware(['auth:sanctum'])->prefix('nissan')->group(function () {
     Route::post('datos-venta/validados', [DatosVentaController::class, 'storeValidados'])->name('datos-venta-validados');
     Route::post('datos-venta/bdc', [DatosVentaController::class, 'updatePartidaBDC'])->name('datos-venta-bdc');
     Route::post('datos-venta/validados_bdc', [DatosVentaController::class, 'updatePartidaValidacionBDC'])->name('datos-venta-validados-bdc');
-    Route::get('datos-venta/pagado/{id}', [DatosVentaController::class, 'updatePartidaPagado'])->name('datos-venta-validados');
+    Route::get('datos-venta/pagado/{id}', [DatosVentaController::class, 'updatePartidaPagado'])->name('datos-venta-validados1');
 });
 
 Route::get('nissan/comisiones/{f_inicial}/{f_final}', [ComisionesController::class, 'index'])->name('nissan-comisiones.index');
