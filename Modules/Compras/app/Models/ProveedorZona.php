@@ -2,13 +2,19 @@
 
 namespace Modules\Compras\Models;
 
+use App\Traits\Auditable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Modules\Compras\Database\Factories\ProveedorZonaFactory;
 
+/**
+ * Modelo para la cobertura por zonas y estados de un contacto de proveedor.
+ *
+ */
 class ProveedorZona extends Model
 {
     use HasFactory;
+    use Auditable;
 
     /**
      * The attributes that are mass assignable.
@@ -31,7 +37,11 @@ class ProveedorZona extends Model
         //return ProveedorZonaFactory::new();
     }
 
-
+    /**
+     * Contacto asociado a la zona.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+     */
     public function contacto() {
         return $this->belongsTo(ProveedorContacto::class,  'id', 'contacto_id');
     }
@@ -39,5 +49,5 @@ class ProveedorZona extends Model
     // public function contacto(){
     //     return $this->hasOne(ProveedorContacto::class, 'proveedor_zona_id', 'id' );
     // }
-    
+
 }

@@ -121,6 +121,7 @@ class ComprasGeneralesService
         $isComprasAutos = in_array($data["usuario_solicita"], $usuariosComprasAutos);
 
         $isAutos = $data["isAgencia"];
+
         $tipoSolicitud = match (true) {
             $isInfra => 3,
             $isAutos => 4,
@@ -138,14 +139,20 @@ class ComprasGeneralesService
         $dataSolicitud->c_c                 = $data["c_c"];
         $dataSolicitud->requiere_anticipo   = ($data["requiere_anticipo"] === "true") ? 1 : 0;
         $dataSolicitud->tipo                = $tipoSolicitud;
-        $dataSolicitud->com_cat_sistemas_auto_id         = $data["sistema"] ?? null;
+        $dataSolicitud->com_cat_sistemas_auto_id   = $data["sistema"] ?? null;
+        // Si es una solicitud del infraestructura
+        $dataSolicitud->auto_admin                       = $isInfra ? ($isSopGas ? 0 : 1) : 0;
+        $dataSolicitud->auto_gg                          = $isInfra ? ($isSopGas ? 0 : 1) : 0;
+        $dataSolicitud->estatus                          = 2;
+
         if ($isInfra) {
-            $dataSolicitud->auto_admin                       = $isSopGas  ? 0 : 1;
-            $dataSolicitud->auto_gg                          = $isSopGas  ? 0 : 1;
+            // Solicitudes de soporte requieren autorizaciones
+
             $dataSolicitud->auto_macro                       = 1;
-            $dataSolicitud->estatus                          = $isSopGas ? 1 : 2;
-            $dataSolicitud->com_cat_tipos_mantenimiento_id   = $data["tipoMantenimiento"];
+            $dataSolicitud->com_cat_tipos_mantenimiento_id   = $data["tipoMantenimiento"] ?? null;
         }
+
+
 
         $dataSolicitud->save();
         return [

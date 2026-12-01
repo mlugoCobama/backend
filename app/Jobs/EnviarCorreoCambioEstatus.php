@@ -30,7 +30,7 @@ class EnviarCorreoCambioEstatus implements ShouldQueue
 
     public function handle()
     {
-        
+
 
         $solicitudCompra = SolicitudesCompra::with('DetallesSolicitud.unidadMedida')->findOrFail($this->idSolicitudCompra);
         if($solicitudCompra->empresa != '333'){
@@ -39,14 +39,13 @@ class EnviarCorreoCambioEstatus implements ShouldQueue
             }else{
                 $correos = DB::connection('intranet')->select('call SOPORTEZM.SP_GetGereneciaEmpresasMacro(?)', [$solicitudCompra->empresa]);
             }
-            
 
-            foreach ($correos as $correo) {
-                
-                Notification::route('mail', $correo->name)->notify(new CambioEstatusSolicitudCompra($solicitudCompra, $this->estatus));
-            }
+                foreach ($correos as $correo) {
+                    Notification::route('mail', $correo->name)->notify(new CambioEstatusSolicitudCompra($solicitudCompra, $this->estatus));
+                }
+
         }
-        
+
     }
 
 }

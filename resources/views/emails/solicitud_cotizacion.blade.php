@@ -9,7 +9,7 @@
 
 Estimado proveedor,
 
-Por medio del presente, el área de compras de **COBAMA** solicita atentamente la cotización de los siguientes insumos para la solicitud con folio: **{{ $data['solicitudCompra']->folio }}**
+Por medio del presente, el área de Compras de **COBAMA** solicita atentamente su apoyo para cotizar los insumos requeridos por: **{{ $empresa }}** empresa para la cual se realiza la presente solicitud de cotización, con motivo de la solicitud de compra con folio: **{{ $data['solicitudCompra']->folio }}**
 
 ## Insumos solicitados
 
@@ -61,7 +61,7 @@ Las insumos solicitados son en referencia al vehículo:
 
 @if (!empty($data['consideraciones']))
 
-**Consideraciones adicionales:**  
+**Consideraciones adicionales:**
 {{ $data['consideraciones'] }}
 @endif
 
@@ -70,7 +70,7 @@ Para enviar tu cotización o realizar cualquier consulta relacionada, comunícat
 @if ($data['solicitudCompra']->tipo == 3 )
 - auditor_admon_01@cobama.com.mx
 @else
-- compras@cobama.com.mx  
+- compras@cobama.com.mx
 - aux_compras@cobama.com.mx
 @endif
 
@@ -78,8 +78,8 @@ Para enviar tu cotización o realizar cualquier consulta relacionada, comunícat
 
 Este mensaje ha sido enviado desde una dirección no supervisada (no-reply). Por favor, no respondas directamente a este correo.
 
-Gracias por tu atención.  
-**Atentamente,**  
+Gracias por tu atención.
+**Atentamente,**
 Área de Compras - COBAMA
 
 @endcomponent

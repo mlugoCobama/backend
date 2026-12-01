@@ -6,68 +6,81 @@ use App\Traits\Auditable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Modules\Compras\Database\Factories\CotizacionesFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
+/**
+ * Class Cotizaciones
+ *
+ * Modelo que agrupa las ofertas y cotizaciones de proveedores para una Solicitud de Compra.
+ *
+ */
 class Cotizaciones extends Model
 {
     use HasFactory;
     use Auditable;
 
     /**
-     * The attributes that are mass assignable.
+     * Atributos asignables de forma masiva.
+     *
+     * @var array<int, string>
      */
     protected $fillable = [
-
         'fecha',
         'folio',
         'consideraciones',
         'solicitudes_compra_id'
     ];
+
     /**
-     * Nombre de la tabla
+     * Nombre de la tabla en base de datos.
+     *
+     * @var string
      */
     protected $table = 'com_cotizaciones';
+
     /*
      |--------------------------------------------------------------------------
      | RELACIONES DE BASE DE DATOS
      |--------------------------------------------------------------------------
      */
-    /**
-    * Una cotizacion tiene varios docmuentos
-    *                   ó
-    * Una cotizacion tiene un documento
-    */
-    // public function DocsCotizacion() {
-    //     $this->hasMany(DocumentosCotizaciones::class);
-    // }
 
     /**
-     * Una cotización pertenece a una solicitud de compra
+     * Solicitud de compra a la que pertenece la cotización.
+     *
      */
-    public function SolicitudCompra(){
-       return $this->belongsTo(SolicitudesCompra::class,'solicitudes_compra_id', 'id' );
+    public function SolicitudCompra(): BelongsTo
+    {
+       return $this->belongsTo(SolicitudesCompra::class, 'solicitudes_compra_id', 'id');
     }
 
-
     /**
-     * Una cotización pertenece a una orden de compra
+     * Orden de compra formal generada a partir de la oferta ganadora.
+     *
      */
-    public function orden_compra(){
-        // return $this->belongsTo(OrdenCompra::class, 'cotizaciones_id', 'id');
+    public function orden_compra(): HasOne
+    {
+        return $this->hasOne(OrdenCompra::class, 'cotizaciones_id', 'id');
+    }
+
+    public function ordenCompra(): HasOne
+    {
         return $this->hasOne(OrdenCompra::class, 'cotizaciones_id', 'id');
     }
 
     /**
-     * Una cotización pertenece a un proveedor
+     * Ofertas de cada uno de los proveedores invitados a cotizar.
+     *
      */
-    // public function Proveedor(){
-    //     $this->belongsTo(proveedores::class);
-    // }
-
-    /**
-     * Una cotización tiene varias cotizaciones_proveedor
-     */
-
-     public function CotizacionesProveedor(){
+    public function CotizacionesProveedor(): HasMany
+    {
         return $this->hasMany(CotizacionesProveedores::class);
-     }
+    }
+
+
+    public function comentarios()
+    {
+        return $this->hasMany(ObservacionCotizacion::class, 'cotizacion_id', 'id');
+    }
 }

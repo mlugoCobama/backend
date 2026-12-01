@@ -7,6 +7,10 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Modules\Compras\Database\Factories\CotizacionesProveedoresFactory;
 
+/**
+ * Modelo representativo de la relación entre una cotización y las propuestas de cada proveedor.
+ *
+ */
 class CotizacionesProveedores extends Model
 {
     use HasFactory;
@@ -21,7 +25,8 @@ class CotizacionesProveedores extends Model
         'ruta',
         'seleccionado',
         'autorizado',
-        'contacto_id'
+        'contacto_id',
+        'motivo'
     ];
     /**
      * Nombre de la tabla
@@ -33,7 +38,9 @@ class CotizacionesProveedores extends Model
      |--------------------------------------------------------------------------
      */
     /**
-     * Un registro pertenece a un proveedor.
+     * Datos del proveedor que cotizó.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
      */
     public function datos_proveedor(){
         return $this->belongsTo(Proveedores::class,'proveedores_id' ,'id');
@@ -44,20 +51,29 @@ class CotizacionesProveedores extends Model
         return $this->belongsTo(Proveedores::class,'proveedores_id' ,'id');
     }
 
+    /**
+     * Partidas o detalles cotizados por el proveedor.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasMany
+     */
     public function detalles(){
         return $this->hasMany(DetallesCotizacion::class,'cotizaciones_proveedores_proveedores_id' ,'id');
     }
 
 
     /**
-     * Un registro pertenece a una cotización.
+     * Cotización general a la que pertenece esta propuesta.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
      */
     public function DatosCotizacion(){
         return $this->belongsTo(Cotizaciones::class, 'cotizaciones_id', 'id');
     }
 
     /**
-     * Un registro tiene varios detalles de cotización.
+     * Detalles de cotización del proveedor.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasMany
      */
     public function DetallesCotizacion(){
         return $this->hasMany(DetallesCotizacion::class, 'cotizaciones_proveedores_proveedores_id', 'id');
@@ -68,6 +84,12 @@ class CotizacionesProveedores extends Model
         //return CotizacionesProveedoresFactory::new();
     }
 
+    /**
+     * Scope para filtrar solo propuestas seleccionadas / ganadoras.
+     *
+     * @param \Illuminate\Database\Eloquent\Builder $query
+     * @return \Illuminate\Database\Eloquent\Builder
+     */
     public function scopeSeleccionado ($query) {
         return $query->where('seleccionado', 1);
     }

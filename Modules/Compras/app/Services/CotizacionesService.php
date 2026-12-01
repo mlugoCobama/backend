@@ -134,6 +134,13 @@ class CotizacionesService
                 })
                 ->get();
 
+            $catEmpresas = [];
+            $empresas = DB::connection('intranet')->select('CALL SP_GetEmpresas()');
+
+            foreach ($empresas as $empresa) {
+                $catEmpresas[$empresa->intercompania] = $empresa->name;
+            }
+
             $data['proveedores'] = $proveedores->toArray();
             $data['solicitudCompra'] = $solicitudCompra;
             $data['unidadDestino'] = $unidadDestino;
@@ -151,11 +158,12 @@ class CotizacionesService
 
                 if (!empty($correo->correo)) {
                     try {
+                        $empresa = $catEmpresas[$data['solicitudCompra']['empresa']] ?? '';
                         // Notification::route('mail', $proveedor->correo)
                         //     ->notify(new SolicitudCotizacionNotification($data));
-                        Mail::to($correo->correo)->send(new SolicitudCotizacion($data));
+                        Mail::to($correo->correo)->send(new SolicitudCotizacion($data, $empresa));
                     } catch (\Exception $e) {
-                        Log::error("Error al enviar correo a proveedor {$proveedor->id}: " . $e->getMessage());
+                        Log::error("Error al enviar correo a proveedor: " . $e->getMessage());
                     }
                 }
             }
@@ -174,6 +182,7 @@ class CotizacionesService
         }
     }
 
+
     public function validarCotizacion($id)
     {
         $cotizacion = Cotizaciones::where('solicitudes_compra_id', $id)->first();
@@ -184,14 +193,14 @@ class CotizacionesService
             if ($solicitud->auto_admin === 1 && $solicitud->auto_gg === 1) {
                 $solicitud->estatus = EstatusSolicitud::EN_COTIZACION;
                 $solicitud->save();
-            }
 
-            if ($cotizacionesDisponibles->isNotEmpty()) {
-                foreach ($cotizacionesDisponibles as $cotizacion) {
-                    $modelo = CotizacionesProveedores::find($cotizacion->id);
-                    if ($modelo && $modelo->ruta !== null) {
-                        $modelo->autorizado = 1;
-                        $modelo->save();
+                if ($cotizacionesDisponibles->isNotEmpty()) {
+                    foreach ($cotizacionesDisponibles as $cotizacion) {
+                        $modelo = CotizacionesProveedores::find($cotizacion->id);
+                        if ($modelo && $modelo->ruta !== null) {
+                            $modelo->autorizado = 1;
+                            $modelo->save();
+                        }
                     }
                 }
             }
@@ -223,10 +232,12 @@ class CotizacionesService
             $idCotizacion = $cotizacion->id;
         } else {
             $idCotizacion = $this->storeCotizacion($data);
-            $solicitud = SolicitudesCompra::find($idSolicitudC);
-            $solicitud->estatus = EstatusSolicitud::EN_COTIZACION;
-            $solicitud->save();
         }
+
+        $solicitud = SolicitudesCompra::find($idSolicitudC);
+        $solicitud->estatus = EstatusSolicitud::EN_COTIZACION;
+        $solicitud->save();
+
         $this->storeCotizacionProveedores($items, $idCotizacion);
         //Queue para despachar el correo EnviarCorreoSolicitudCotizacion::dispatch($data)
         $this->enviaCorreoProveedores($items, $data);

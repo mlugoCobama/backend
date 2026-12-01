@@ -7,6 +7,10 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Modules\Compras\Database\Factories\DocumentosCotizacionesFactory;
 
+/**
+ * Modelo para archivos y comprobantes adjuntos a las cotizaciones.
+ *
+ */
 class DocumentosCotizaciones extends Model
 {
     use HasFactory;
@@ -28,10 +32,12 @@ class DocumentosCotizaciones extends Model
      |--------------------------------------------------------------------------
      */
      /**
-     * Una documento de cotizacion pertenece a una cotizacion
-     */
+      * Cotización a la que pertenece el documento.
+      *
+      * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+      */
     public function Cotizacion() {
-        $this->belongsTo(Cotizaciones::class);
+        return $this->belongsTo(Cotizaciones::class);
     }
 
 }

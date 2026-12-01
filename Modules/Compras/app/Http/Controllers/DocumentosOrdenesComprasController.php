@@ -29,7 +29,15 @@ use Modules\Compras\Models\SolicitudesCompra;
 use Modules\Compras\Services\OrdenCompraService;
 use ZipArchive;
 
-
+/**
+ * Class DocumentosOrdenesComprasController
+ *
+ * Controlador para la recepción, almacenamiento, parseo fiscal y consulta de documentos
+ * relacionados a Órdenes de Compra (Facturas XML/PDF, Complementos de Pago REP y Comprobantes de dispersión).
+ * Integra la extracción de atributos SAT CFDI 3.3/4.0 y la descarga empaquetada en ZIP.
+ *
+ * @package Modules\Compras\Http\Controllers
+ */
 class DocumentosOrdenesComprasController extends Controller
 {
 
@@ -38,10 +46,16 @@ class DocumentosOrdenesComprasController extends Controller
     private $mContado = 1;
     private $mCredito = 2;
 
+    /**
+     * Constructor con inyección del servicio de parseo CFDI y de orden de compra.
+     *
+     * @param CfdiService $cfdiService
+     * @param OrdenCompraService $ordenCompraService
+     */
     public function __construct(
         protected CfdiService $cfdiService,
         protected OrdenCompraService $ordenCompraService
-        ) {}
+    ) {}
 
     /**
      * Almacena los archivos de orden compra
@@ -212,6 +226,12 @@ class DocumentosOrdenesComprasController extends Controller
         //
     }
 
+    /**
+     * Lee y procesa las facturas y comprobantes XML asociados a la orden de compra,
+     * extrayendo catálogos SAT, UUIDs, conceptos, impuestos y montos desagregados.
+     *
+     * @param  int  $id  ID de la orden de compra.
+     */
     public function leerYProcesarXML($id)
     {
         $documentos = $this->queryComprobantes($id);
@@ -248,7 +268,6 @@ class DocumentosOrdenesComprasController extends Controller
      *
      * @param int $id ID de la orden de compra.
      * @param string $file Nombre del archivo que se desea recuperar.
-     * @return \Illuminate\Http\Response Archivo solicitado como respuesta HTTP con cabecera Content-Type.
      */
     public function getFile($id, $file)
     {
@@ -265,7 +284,6 @@ class DocumentosOrdenesComprasController extends Controller
      * Genera un archivo ZIP que contiene las facturas en formato PDF y XML de una orden de compra específica.
      *
      * @param int $id ID de la orden de compra.
-     * @return \Symfony\Component\HttpFoundation\BinaryFileResponse Archivo ZIP generado, listo para descargar.
      */
     public function downloadFacturas($id)
     {
@@ -546,7 +564,6 @@ class DocumentosOrdenesComprasController extends Controller
      *
      * @param Request $request -> debe contener:
      *  'orden_compra_id': int, 'tipo_documento': string, 'archivo_xml': file, 'archivo': file, 'idFactura': int
-     * @return response json
      */
     public function subirDocumento(SubirDocumentoRequest $request)
     {
@@ -661,6 +678,14 @@ class DocumentosOrdenesComprasController extends Controller
         Mail::to($correoProveedor)->send(new PagoOrdenCompra($datos, $rutaPago, $pdfContenido['archivoPDF']));
     }
 
+    /**
+     * Gestiona las transiciones de estatus automáticas cuando se carga un comprobante de pago.
+     * En compras de contado avanza a EN_SURTIDO; en crédito solicita CARGA_COMPLEMENTO.
+     *
+     * @param  int  $idOrdenCompra  ID de la orden de compra.
+     * @param  $orden  Instancia de la orden de compra.
+     * @param  string  $rutaCompPago  Ruta física del comprobante subido.
+     */
     private function eventosComprobantePago($idOrdenCompra, $orden, $rutaCompPago){
         // Flujo compra contado
         if($orden->modo_pago == $this->mContado){
@@ -673,17 +698,26 @@ class DocumentosOrdenesComprasController extends Controller
 
         // Flujo Credito
         }else{
-            // $esEntregaCompleta = $this->ordenCompraService->esEntregaCompleta($idOrdenCompra) ?? false;
+            $esEntregaCompleta = $this->ordenCompraService->esEntregaCompleta($idOrdenCompra) ?? false;
             // Si se sube un comprobante de pago se marca como pagada
             $this->ordenCompraService->actStatusOrdenSolicitud($idOrdenCompra, EstatusOrdenCompra::PAGADA, EstatusSolicitud::PAGADA);
             // Una vez pagada se solicita la carga del complemento de pago
-            $this->ordenCompraService->actStatusOrdenSolicitud($idOrdenCompra, EstatusOrdenCompra::CARGA_COMPLEMENTO ,EstatusSolicitud::CARGA_COMPLEMENTO);
+            $this->ordenCompraService->actStatusOrdenSolicitud($idOrdenCompra, EstatusOrdenCompra::CARGA_COMPLEMENTO ,EstatusSolicitud::CARGA_COMPLEMENTO, $esEntregaCompleta);
             // Se notifica el pago a proveedor
             $this->enviarCorreoPago($orden, $rutaCompPago);
         }
 
     }
 
+    /**
+     * Reevalúa los estados de la orden y solicitud tras subir un archivo XML de factura.
+     * Contado: Pagada + Entregada + Facturada -> FINALIZADA.
+     * Crédito: Entregada + Facturada -> AUTORIZADO_A_PAGO.
+     *
+     * @param  int  $idOrdenCompra  ID de la orden de compra.
+     * @param  $orden  Instancia de la orden de compra.
+     * @return void
+     */
     private function eventosFacturaXml($idOrdenCompra, $orden){
         // Obtenemos si la orden ya cuenta con entrega completa (ajusta el nombre del campo o método según tu BD)
         $esEntregaCompleta = $this->ordenCompraService->esEntregaCompleta($idOrdenCompra) ?? false;
@@ -699,7 +733,11 @@ class DocumentosOrdenesComprasController extends Controller
         );
     }
 
-
+    /**
+     * Consulta el conjunto unificado de facturas y comprobantes cargados a una orden de compra.
+     *
+     * @param  int  $idOrdenCompra  ID de la orden de compra.
+     */
     public function queryComprobantes($idOrdenCompra){
         $rutasQuery = DB::table('com_documentos_ordenes_compra')
             ->select([
@@ -729,6 +767,13 @@ class DocumentosOrdenesComprasController extends Controller
         return $rutasQuery->union($comprobanteQuery)->get();
     }
 
+    /**
+     * Valida si el acumulado de facturas cargadas cubre la totalidad del importe de la orden de compra.
+     *
+     * @param  float|int  $totalCompra  Monto total de la orden de compra.
+     * @param  float|int  $totalFacturaEntrante  Total del XML de la factura que se está subiendo.
+     * @param  float|int  $totalAcumuladoFacturas  Suma previa de facturas ya registradas.
+     */
     private function validarFacturadoTotalCompra( $totalCompra, $totalFacturaEntrante, $totalAcumuladoFacturas = 0){
         $totalFacturado = $totalAcumuladoFacturas + $totalFacturaEntrante;
         return round($totalFacturado) >= round($totalCompra);

@@ -7,6 +7,10 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Modules\Compras\Database\Factories\ExpedientesProveedoresFactory;
 
+/**
+ * Modelo para el repositorio de expedientes y documentación legal/fiscal de proveedores.
+ *
+ */
 class ExpedientesProveedores extends Model
 {
     use HasFactory;
@@ -34,10 +38,12 @@ class ExpedientesProveedores extends Model
      |--------------------------------------------------------------------------
      */
     /**
-     * Un proveedor tiene varios documentos
+     * Proveedor al que pertenece el expediente.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasMany
      */
     public function Datos() {
-        $this->hasMany(Proveedores::class);
+        return $this->hasMany(Proveedores::class);
     }
 
     // protected static function newFactory(): ExpedientesProveedoresFactory

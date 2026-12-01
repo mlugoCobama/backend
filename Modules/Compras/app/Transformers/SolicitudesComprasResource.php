@@ -127,6 +127,7 @@ class SolicitudesComprasResource extends JsonResource
     {
         $label = ($gg == 1  && $admin == 1 && $tipo == 2 ) ? "ESP. AUT. MACRO" : "ESP. AUT. PLANTA";
         $label2 = ($gg == 1 && $admin == 1  && $macro == 0 && $tipo == 2) ? "ESP. AUT. MACRO" : "EN COTIZACIÓN";
+
         $estados = [
 
             1 => ['estado' => $label,                   'claseEstado' => 'badge-soft-info'],
