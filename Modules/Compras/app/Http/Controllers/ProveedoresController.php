@@ -24,6 +24,15 @@ use Modules\Compras\Models\ProveedorContacto;
 use Modules\Compras\Models\ProveedorProducto;
 use Modules\Compras\Models\ProveedorZona;
 
+/**
+ * Class ProveedoresController
+ *
+ * Controlador para la administración del catálogo de proveedores comerciales y corporativos.
+ * Gestiona el alta integral con contactos por zona, cuentas bancarias para dispersión,
+ * expediente digital (constancia fiscal, INE, comprobante de domicilio) y exportación a Excel.
+ *
+ * @package Modules\Compras\Http\Controllers
+ */
 class ProveedoresController extends Controller
 {
     /**
@@ -201,9 +210,6 @@ class ProveedoresController extends Controller
         ]);
     }
 
-//  ***************************************************************************
-//  ***************************************************************************
-//  ***************************************************************************
     /**
      * Valida qué archivos del expediente están disponibles
      */
@@ -506,6 +512,11 @@ class ProveedoresController extends Controller
         }
     }
 
+    /**
+     * Elimina las cuentas bancarias registradas para un proveedor.
+     *
+     * @param  int  $idProveedor  ID del proveedor.
+     */
     public function deleteDatosPago($idProveedor)
     {
         $datosPago = DatosPagoProveedor::where('proveedor_id', $idProveedor)->get();
@@ -518,14 +529,20 @@ class ProveedoresController extends Controller
         }
     }
 
+    /**
+     * Exporta el catálogo completo de proveedores con su información general a un archivo Excel (.xlsx).
+     *
+     */
     public function exportExcel()
     {
-        return Excel::download(
-            new ProveedoresExport(),
-            'proveedores.xlsx'
-        );
+        return Excel::download( new ProveedoresExport(), 'proveedores.xlsx');
     }
 
+    /**
+     * Recupera el catálogo de proveedores filtrados por tipo ('compras' o 'corporativo').
+     *
+     * @param  string  $tipo  Tipo de proveedor a consultar ('compras', 'corporativo').
+     */
     public function getCatalogoProveedores($tipo){
 
     $numeroTipo = match($tipo){

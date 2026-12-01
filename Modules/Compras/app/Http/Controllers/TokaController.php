@@ -10,10 +10,14 @@ use Modules\Compras\Models\EmpresasToka;
 use Modules\Compras\Models\TarjetasToka;
 use Modules\Compras\Transformers\TarjetasTokaResource;
 
+/**
+ * Controlador para la administración de tarjetas de combustible Toka y empresas clientes asociadas.
+ */
 class TokaController extends Controller
 {
     /**
-     * Recupera las tarjetas toka disponibkes de todas las empresas
+     * Recupera las tarjetas Toka activas y el catálogo de empresas clientes Toka.
+     *
      */
     public function index()
     {
@@ -38,7 +42,9 @@ class TokaController extends Controller
     }
 
     /**
-     * Almacena o actualiza datos de una tarjetq toka
+     * Almacena o actualiza datos de una tarjeta Toka verificando duplicidad de número.
+     *
+     * @param Request $request
      */
     public function store(Request $request)
     {
@@ -65,7 +71,7 @@ class TokaController extends Controller
         }else{
             $tarjeta = TarjetasToka::find($data['id']);
         }
-        
+
         $tarjeta->tarjeta = $data['numeroTarjeta'];
         $tarjeta->proxy_number = $data['proxyNumber'];
         $tarjeta->cuenta = $data['cuenta'];
@@ -83,7 +89,9 @@ class TokaController extends Controller
     }
 
     /**
-     * Show the specified resource.
+     * Obtiene las tarjetas Toka disponibles asignadas a una empresa específica.
+     *
+     * @param int|string $id Número intercompañía de la empresa
      */
     public function show($id)
     {
@@ -113,7 +121,9 @@ class TokaController extends Controller
     }
 
     /**
-     * Remove the specified resource from storage.
+     * Desactiva lógicamente una tarjeta Toka (activo = 0).
+     *
+     * @param int|string $id ID de la tarjeta Toka
      */
     public function destroy($id)
     {
@@ -136,6 +146,10 @@ class TokaController extends Controller
 
     }
 
+    /**
+     * Obtiene el catálogo completo de razones sociales/empresas cliente Toka.
+     *
+     */
     public function getClientesToka(){
         $data =  EmpresasToka::get();
         return response()->json([

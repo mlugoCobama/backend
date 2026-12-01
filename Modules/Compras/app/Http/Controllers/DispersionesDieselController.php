@@ -13,16 +13,27 @@ use Modules\Compras\Models\SolcitudDiesel;
 use Modules\Compras\Services\DispersionDiesel;
 use Modules\Compras\Transformers\ExhibicionRecargaTokaResource;
 
+/**
+ * Controlador para la consulta, detalle y exportación de plantillas de dispersión de diésel Toka / EasyGas.
+ */
 class DispersionesDieselController extends Controller
 {
+    /** @var DispersionDiesel */
     protected $dispersionDiesel;
 
+    /**
+     * Inicializa el servicio de dispersión de combustible.
+     *
+     * @param DispersionDiesel $dispersionDiesel
+     */
     public function __construct( DispersionDiesel $dispersionDiesel)
     {
         $this->dispersionDiesel = $dispersionDiesel;
     }
     /**
-     * Display a listing of the resource.
+     * Obtiene el listado de dispersiones de diésel registradas.
+     *
+     * @return \Illuminate\Http\JsonResponse
      */
     public function index()
     {
@@ -52,7 +63,9 @@ class DispersionesDieselController extends Controller
     }
 
     /**
-     * Show the specified resource.
+     * Obtiene el detalle de una solicitud de diésel y sus exhibiciones de dispersión por vehículo.
+     *
+     * @param int|string $id ID de la solicitud de diésel
      */
     public function show($id)
         {
@@ -104,6 +117,12 @@ class DispersionesDieselController extends Controller
         //
     }
 
+    /**
+     * Genera y descarga el archivo Excel plantilla de dispersión (EasyGas) para la dispersión indicada.
+     *
+     * @param int|string $id ID de la solicitud de diésel
+     * @param int $noDispersion Número de exhibición o dispersión
+     */
     public function descargarDispersion($id, $noDispersion =  1){
             $data = DB::connection('dashboard')->select('CALL SP_GetPalntillaDispersionDiesel(?, ?)', [$id, $noDispersion]);
                     return Excel::download(

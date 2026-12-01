@@ -25,11 +25,23 @@ use Modules\Compras\Services\WorkFlowReporService;
 use Modules\Compras\Transformers\GastosMensualesConcentradoResource;
 use Modules\Compras\Transformers\GastosMensualesDetalleResource;
 
+/**
+ * Controlador para la generación y descarga de reportes ejecutivos de compras, concentrados de gastos y métricas de workflow.
+ */
 class ReportesComprasController extends Controller
 {
 
+    /** @var ReportesService */
     protected $reportesService;
+    /** @var WorkFlowReporService */
     protected $workFlowService;
+
+    /**
+     * Inicializa los servicios para reportes de compras y tiempos de workflow.
+     *
+     * @param ReportesService $reportesService
+     * @param WorkFlowReporService $workFlowService
+     */
     public function __construct(
         ReportesService $reportesService,
         WorkFlowReporService $workFlowService
@@ -48,12 +60,12 @@ class ReportesComprasController extends Controller
     public function getGastoEmpresaDetalle($intercompania, $fechaInicial, $fechaFinal, $tipo){
 
         $data = $this->queryGastoEmpresaDetalle($intercompania, $fechaInicial, $fechaFinal, $tipo);
-        $hasDatos = count($data) > 0 ? true : false; 
+        $hasDatos = count($data) > 0 ? true : false;
 
         return response()->json([
             'status' => 'success',
             'data' => GastosMensualesDetalleResource::collection($data),
-            'hasDatos' => $hasDatos, 
+            'hasDatos' => $hasDatos,
             'message' => 'datos recuperados correctamente'
         ]);
     }
@@ -65,14 +77,14 @@ class ReportesComprasController extends Controller
      * @param mixed $tipo tipo de solicitud (1, 2, 3)
      */
     public function getGastoEmpresasConcentrado($fechaInicial, $fechaFinal, $tipo){
-        
+
         $data = $this->queryGastoEmpresasConcentrador($fechaInicial, $fechaFinal, $tipo);
-        $hasDatos = count($data) > 0 ? true : false; 
+        $hasDatos = count($data) > 0 ? true : false;
 
         return response()->json([
             'status' => 'success',
             'data' => GastosMensualesConcentradoResource::collection($data),
-            'hasDatos' => $hasDatos, 
+            'hasDatos' => $hasDatos,
             'message' => 'datos recuperados correctamente'
         ]);
 
@@ -119,7 +131,7 @@ class ReportesComprasController extends Controller
 
         $concentrado = $this->queryGastoEmpresaDetalle($intercompania, $fechaInicial, $fechaFinal, $tipo);
         $detalle = $this->reportesService->queryDetallesSolicitudes($intercompania, $fechaInicial, $fechaFinal, $tipo);
-        
+
         if (count($concentrado) === 0) {
             return response()->json([
                 'status' => 'error',
@@ -142,8 +154,10 @@ class ReportesComprasController extends Controller
     /**
      * Descarga un archivo Excel con las solicitudes de compra filtradas por tipo y estatus.
      *
-     * @param mixed $tipo Tipo de solicitud (1 = generales, 2 = macro, 3 = RT)
-     * @param mixed $estatus Estado de la solicitud
+     * @param int|string $tipo Tipo de solicitud (1 = generales, 2 = macro, 3 = RT)
+     * @param string $estatus Estado de la solicitud ('all', 'seg', o estatus específico)
+     * @param string $fechaInicial Fecha inicial de búsqueda
+     * @param string $fechaFinal Fecha final de búsqueda
      */
     public function downloadSolicitudes( $tipo, $estatus, $fechaInicial, $fechaFinal )
     {
@@ -175,6 +189,15 @@ class ReportesComprasController extends Controller
             $tipo, $estatus, $fechaInicial, $fechaFinal, $filename);
     }
 
+    /**
+     * Genera y descarga el archivo Excel con las solicitudes filtradas por estatus.
+     *
+     * @param int|string $tipo
+     * @param string $estatus
+     * @param string $fechaInicial
+     * @param string $fechaFinal
+     * @param string $filename
+     */
     public function genReportSolicitudesByStatus( $tipo, $estatus, $fechaInicial, $fechaFinal, $filename){
         $solicitudes = $this->reportesService->querySolicitudesByStatus( $tipo, $estatus, $fechaInicial, $fechaFinal);
         return Excel::download( new SolicitudesExport($solicitudes), $filename,
@@ -208,6 +231,10 @@ class ReportesComprasController extends Controller
         return DB::select('CALL SP_GastosPorEmpresaConcentrado(?, ?, ?)', [ $fechaInicial, $fechaFinal, $tipo ]);
     }
 
+    /**
+     * Descarga el reporte concentrado global multihoja de compras generales de todas las empresas.
+     *
+     */
     public function descargarConcentradoGeneralesGlobal()
     {
         $concentrado = [
@@ -229,11 +256,15 @@ class ReportesComprasController extends Controller
         );
     }
 
+    /**
+     * Descarga el reporte concentrado global multihoja de compras de Recursos Tecnológicos (TI).
+     *
+     */
     public function descargarConcentradoGeneralesTiGlobal()
     {
         $concentrado = [
             333, 201, 131, 130, 251, 210, 155, 135, 110, 111, 250,
-            240, 132, 200, 119, 190, 133, 353, 191, 354, 353111, 
+            240, 132, 200, 119, 190, 133, 353, 191, 354, 353111,
             251250, 710,7051, 712, 700, 2000, 7064, 7062, 7063, 7061,
         ];
 
@@ -251,11 +282,16 @@ class ReportesComprasController extends Controller
         );
     }
 
+    /**
+     * Exporta el concentrado de documentos de compras agrupados por empresa.
+     *
+     * @param int|string $tipo
+     */
     public function exportComprasDocumentos($tipo)
     {
         $concentrado = [
             333, 201, 131, 130, 251, 210, 155, 135, 110, 111, 250,
-            240, 132, 200, 119, 190, 133, 353, 191, 354, 353111, 
+            240, 132, 200, 119, 190, 133, 353, 191, 354, 353111,
             251250, 710,7051, 712, 700, 2000, 7064, 7062, 7063, 7061,
         ];
 
@@ -270,6 +306,10 @@ class ReportesComprasController extends Controller
         );
     }
 
+    /**
+     * Descarga el concentrado multihoja de compras de Macrotaller.
+     *
+     */
     public function descargarConcentradoMacroGlobal()
     {
         $concentrado = [
@@ -291,6 +331,11 @@ class ReportesComprasController extends Controller
         );
     }
 
+    /**
+     * Genera y descarga el reporte en Excel de tiempos por etapas de flujo de trabajo (workflow).
+     *
+     * @param int|string $tipo
+     */
     public function getReporteEstatus($tipo){
 
         $nombreTipo = match ($tipo) {

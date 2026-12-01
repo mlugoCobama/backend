@@ -17,11 +17,35 @@ use Modules\Compras\Transformers\MovimientoAlmacenResource;
 use Modules\Compras\Transformers\SalidasResource;
 use Modules\Macro\Models\Almacen;
 
+/**
+ * Class AlmacenComprasConrollerController
+ *
+ * Controlador para la gestión y consulta de inventario generado por compras (especialmente recursos tecnológicos y TI).
+ * Administra las existencias disponibles por empresa, salidas a técnicos y homologación histórica de artículos.
+ *
+ */
 class AlmacenComprasConrollerController extends Controller
 {
+    /**
+     * Servicio general de almacén.
+     *
+     * @var AlmacenService
+     */
     protected $almacenService;
+
+    /**
+     * Servicio de productos en almacén.
+     *
+     * @var AlmacenProductosService
+     */
     protected $almacenProductos;
 
+    /**
+     * Constructor con inyección de servicios de almacén.
+     *
+     * @param AlmacenService $almacenService
+     * @param AlmacenProductosService $almacenProductos
+     */
     public function __construct(
         AlmacenService $almacenService,
         AlmacenProductosService $almacenProductos
@@ -159,6 +183,13 @@ class AlmacenComprasConrollerController extends Controller
 
     }
 
+    /**
+     * Consulta las existencias disponibles de compras confirmadas con existencia mayor a cero,
+     * filtradas por tipo de compra y opcionalmente por empresa/intercompañía.
+     *
+     * @param  int  $tipo  Tipo de compra (1=General, 2=Macro, 3=TI).
+     * @param  int|null  $intercompania  ID de la empresa solicitante.
+     */
     public function getAlmacenDisponible( $tipo, $intercompania = null ){
         $almacen = DB::table('com_almacen as ca')
         ->join('com_detalle_solicitud as cds', 'ca.com_detalle_solicitud_id', '=', 'cds.id')
@@ -191,6 +222,11 @@ class AlmacenComprasConrollerController extends Controller
         ]);
     }
 
+    /**
+     * Consulta el historial de salidas y entregas a técnicos por empresa y tipo.
+     *
+     * @param  \Illuminate\Http\Request  $request  Contiene opcionalmente 'intercompania' y 'tipo'.
+     */
     public function getSalidas(Request $request){
 
         $data = EntregaTecnicos::with(
@@ -211,6 +247,11 @@ class AlmacenComprasConrollerController extends Controller
         ]);
     }
 
+    /**
+     * Recupera el detalle de una salida de almacén específica por su ID.
+     *
+     * @param  int  $idSalida  ID de la entrega a técnico.
+     */
     public function getDetalleSalida($idSalida){
 
         $data =  EntregaTecnicos::with('movimientosEntrega.entrada.detalle.unidadMedida')->where('id', $idSalida)->first();
@@ -218,6 +259,9 @@ class AlmacenComprasConrollerController extends Controller
         return response();
     }
 
+    /**
+     * Genera el numero de control para almacen de productos
+     */
     function generarNumeroControl($intercompania, $tipoCompra)
     {
 
@@ -234,6 +278,12 @@ class AlmacenComprasConrollerController extends Controller
         return $nuevoNro;
     }
 
+    /**
+     * Ejecuta el análisis de similitud y homologación histórica de descripciones de productos.
+     *
+     * @param  \Illuminate\Http\Request  $request  Contiene opcionalmente 'limite' y 'umbral'.
+     * @param  \Modules\Compras\Services\HomologadorService  $service  Servicio de homologación de texto.
+     */
     public function pruebaHomologador(
         Request $request,
         HomologadorService $service

@@ -13,10 +13,19 @@ use Modules\Compras\Models\DocumentosOrdenesCompra;
 use Modules\Compras\Services\CfdiService;
 use Modules\Compras\Services\OrdenCompraService;
 
+/**
+ * Controlador para la modificación, inserción y confirmación de partidas o renglones en solicitudes de compra.
+ */
 class DetalleSolicitudController extends Controller
 {
 
-public function __construct(
+    /**
+     * Inicializa los servicios CFDI y de órdenes de compra.
+     *
+     * @param CfdiService $cfdiService
+     * @param OrdenCompraService $ordenCompraService
+     */
+    public function __construct(
         protected CfdiService $cfdiService,
         protected OrdenCompraService $ordenCompraService
         ) {}
@@ -59,7 +68,11 @@ public function __construct(
     }
 
     /**
-     * Update the specified resource in storage.
+     * Actualiza o crea detalles/partidas dentro de una solicitud de compra.
+     *
+     * @param Request $request
+     * @param int|string $id ID de la solicitud de compra
+     * @return \Illuminate\Http\JsonResponse
      */
     public function update(Request $request, $id)
     {
@@ -92,6 +105,13 @@ public function __construct(
         //
     }
     
+    /**
+     * Crea un nuevo registro de detalle en la solicitud de compra.
+     *
+     * @param array $detalle Datos de la partida
+     * @param int|string $idSolicitud ID de la solicitud de compra
+     * @return void
+     */
     private function storeDetalleSolicitudCompra($detalle, $idSolicitud,)
     {
         $detalleSolicitud = new DetalleSolicitud();
@@ -103,6 +123,12 @@ public function __construct(
         $detalleSolicitud->save();
     }
 
+    /**
+     * Actualiza una partida existente en la solicitud de compra.
+     *
+     * @param array $item Datos de la partida a actualizar
+     * @return void
+     */
     private function updateDetalleSolicitudCompra($item)
     {
         DetalleSolicitud::where('id', $item['id'])->update([

@@ -10,12 +10,15 @@ use Modules\Compras\Models\CatUnidadesMedidas;
 //Transformers
 use Modules\Compras\Transformers\CatUnidadesMedidaResource;
 // Utilities
+/**
+ * Controlador para la administración del catálogo de unidades de medida (pzas, litros, kg, servicios, etc.).
+ */
 class CatUnidadesMedidaController extends Controller
 
 {
 
     /**
-     * Recupera todos los registros de catálogos unidades medidas
+     * Recupera todos los registros activos del catálogo de unidades de medida.
      */
     public function index()
     {
@@ -25,7 +28,9 @@ class CatUnidadesMedidaController extends Controller
 
 
     /**
-     * Guarda un nuevo registro
+     * Guarda un nuevo registro de unidad de medida.
+     *
+     * @param Request $request
      */
     public function store(Request $request)
     {
@@ -38,7 +43,9 @@ class CatUnidadesMedidaController extends Controller
     }
 
     /**
-     * Recupera una unidad de medida por id
+     * Recupera una unidad de medida por su identificador.
+     *
+     * @param int|string $id
      */
     public function show($id)
     {
@@ -47,12 +54,15 @@ class CatUnidadesMedidaController extends Controller
 
 
     /**
-     * Actualiza un registro especifico
+     * Actualiza un registro específico de unidad de medida.
+     *
+     * @param Request $request
+     * @param int|string $id
      */
     public function update(Request $request, $id)
     {
         $unidadMedida = CatUnidadesMedidas::find($id);
-        
+
         if(!$unidadMedida){
             return response()->json([
                 'status' => 'error',
@@ -60,12 +70,12 @@ class CatUnidadesMedidaController extends Controller
                 'data' => ''
             ]);
         }
-        
+
         $unidadMedida->update([
             'nombre' => $request->nombre,
             'abreviatura' => $request->abreviatura,
         ]);
-        
+
         return response()->json([
             'status' => 'success',
             'message' => 'Se ha actualizado correctamente',
@@ -74,12 +84,14 @@ class CatUnidadesMedidaController extends Controller
     }
 
     /**
-     * Actualiza el status a 0 (inactivo) del registro
+     * Desactiva lógicamente el registro de la unidad de medida (activo = 0).
+     *
+     * @param int|string $id
      */
     public function destroy($id)
     {
         $unidadMedida = CatUnidadesMedidas::find($id);
-        
+
         if(!$unidadMedida){
             return response()->json([
                 'status' => 'error',

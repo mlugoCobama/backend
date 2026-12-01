@@ -7,6 +7,10 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Modules\Compras\Database\Factories\OrdenTrabajoFactory;
 
+/**
+ * Modelo para las órdenes de trabajo asociadas a solicitudes de refacciones vehiculares.
+ *
+ */
 class OrdenTrabajo extends Model
 {
     use HasFactory;
@@ -33,6 +37,11 @@ class OrdenTrabajo extends Model
         //return OrdenTrabajoFactory::new();
     }
 
+    /**
+     * Solicitud de compra vinculada a esta orden de trabajo.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+     */
     public function SolicitudCompra(){
         return $this->belongsTo(SolicitudesCompra::class, 'com_solicitudes_compra_id', 'id');
     }

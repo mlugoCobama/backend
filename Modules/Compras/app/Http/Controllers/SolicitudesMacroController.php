@@ -25,10 +25,30 @@ use Modules\Compras\Transformers\AutotanqueResource;
 use Modules\Compras\Transformers\UsersResource;
 use Normalizer;
 use Symfony\Component\CssSelector\Node\FunctionNode;
+use Illuminate\Http\JsonResponse;
 
+/**
+ * Class SolicitudesMacroController
+ *
+ * Controlador para la gestión de Solicitudes de Compras Macro (Taller y Mantenimiento de Flota Vehicular).
+ * Vincula requisiciones con Órdenes de Trabajo (OT), unidades autotanque y cotizaciones precargadas de planta.
+ *
+ * @package Modules\Compras\Http\Controllers
+ */
 class SolicitudesMacroController extends Controller
 {
+    /**
+     * Servicio de gestión de cotizaciones.
+     *
+     * @var CotizacionesService
+     */
     protected $cotizacionesService;
+
+    /**
+     * Constructor con inyección del servicio de cotizaciones.
+     *
+     * @param CotizacionesService $cotizacionesService
+     */
     public function __construct(
         CotizacionesService $cotizacionesService
     ) {
@@ -36,7 +56,9 @@ class SolicitudesMacroController extends Controller
     }
 
     /**
-     * Display a listing of the resource.
+     * Consulta y filtra solicitudes de compras macro según el rol del usuario (Compras, Macro, Admin, Gasera).
+     *
+     * @param  \Illuminate\Http\Request  $request  Contiene 'intercompania', 'id', 'mes' y 'anio'.
      */
     public function index(Request $request)
     {
@@ -92,6 +114,19 @@ class SolicitudesMacroController extends Controller
         ]);
     }
 
+    /**
+     * Ejecuta el procedimiento almacenado para obtener las solicitudes de Macro Taller filtradas.
+     *
+     * @param  int|null  $intercompania  ID de la empresa
+     * @param  int  $ga  Bandera de Gerencia Administrativa
+     * @param  int  $gg  Bandera de Gerencia General
+     * @param  int  $jt  Bandera de Jefe de Taller
+     * @param  string  $tipo  Rol/perfil evaluado ('compras', 'macro', 'admin', 'empresa')
+     * @param  int  $id  ID de usuario
+     * @param  int|string  $mes  Mes de consulta
+     * @param  int|string  $anio  Año de consulta
+     * @return array
+     */
     public function getSolictudesMacro($intercompania, $ga, $gg, $jt, $tipo, $id, $mes, $anio ){
         $mesFormateado =  sprintf("%02d", $mes);
         return DB::select("call SistemaTickets.SP_GetSolicitudesComprasMacroMesAnio(?, ?, ?, ?, ?, ?, ?, ?)",[$intercompania, $ga, $gg, $jt, $tipo, $id, $mesFormateado, $anio ]);
@@ -343,6 +378,12 @@ class SolicitudesMacroController extends Controller
         return $dataCotizacion->id;
     }
 
+    /**
+     * Vincula la cotización precargada con el proveedor oficial de planta gasera.
+     *
+     * @param  int  $idCotizacion  ID de la cotización creada.
+     * @return int  ID de la relación cotización-proveedor.
+     */
     public function storeCotizacionProveedor($idCotizacion){
         $proveedor = Proveedores::where('nombre', 'Proveedor Planta Gasera')->first();
 
@@ -355,6 +396,13 @@ class SolicitudesMacroController extends Controller
          return $datacotProv->id;
     }
 
+    /**
+     * Almacena físicamente el archivo PDF de cotización de planta.
+     *
+     * @param  int  $cotizacionProveedorId  ID del registro cotización-proveedor.
+     * @param  \Illuminate\Http\UploadedFile  $file  Archivo de cotización subido.
+     * @return void
+     */
     public function storeFile($cotizacionProveedorId, $file){
         $cotizacionProveedor = CotizacionesProveedores::find($cotizacionProveedorId);
 
@@ -426,7 +474,6 @@ class SolicitudesMacroController extends Controller
      *
      * @param int $id ID de la orden de compra.
      * @param string $file Nombre del archivo que se desea recuperar.
-     * @return \Illuminate\Http\Response Archivo solicitado como respuesta HTTP con cabecera Content-Type.
      */
     public function getFile($id, $file)
     {
@@ -439,6 +486,11 @@ class SolicitudesMacroController extends Controller
     }
 
 
+    /**
+     * Actualiza una solicitud macro existente, sus partidas y archivos adjuntos de referencia.
+     *
+     * @param  $request  Petición multipart con payload JSON en 'data' y archivos.
+     */
     public function actualizarSolicitudCompra(Request $request){
         // $data = $request->all();
         $data = json_decode($request->input('data'), true);
@@ -467,7 +519,7 @@ class SolicitudesMacroController extends Controller
 
     }
 
-        /**
+/**
  * Actualiza una solicitud de compra existente
  */
 private function updateSolicitudCompra($data, $idSolicitud)

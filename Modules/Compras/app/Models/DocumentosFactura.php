@@ -7,6 +7,10 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Modules\Compras\Database\Factories\DocumentosFacturaFactory;
 
+/**
+ * Modelo para el resguardo de representaciones impresas (PDF) y archivos XML de facturas fiscales de compra.
+ *
+ */
 class DocumentosFactura extends Model
 {
     use HasFactory;
@@ -29,7 +33,9 @@ class DocumentosFactura extends Model
     protected $table = 'com_docs_factura';
 
     /**
-     * Un documento de compra tiene un orden de compra
+     * Documento de orden de compra asociado.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
      */
     public function DocumentoOrdenCompra() {
        return $this->belongsTo(DocumentosOrdenesCompra::class);
