@@ -24,6 +24,7 @@ use Modules\Compras\Services\CambioEstatusService;
 use Modules\Compras\Services\CotizacionesService;
 use Illuminate\Http\JsonResponse;
 use Modules\Compras\Models\ObservacionCotizacion;
+use Modules\Compras\Transformers\CotizacionesResource;
 
 /**
  * Class CotizacionesController
@@ -97,8 +98,17 @@ class CotizacionesController extends Controller
 
             if ($request->hasFile('files')) {
                 foreach ($request->file('files') as $cotizacionProveedorId => $file) {
-
                     $this->storeDocCotizacion($cotizacionProveedorId, $file);
+                }
+            }
+
+            if ($data['comentarios']) {
+                foreach ($data['comentarios'] as $cotizacionProveedorId => $comentario) {
+                    $cotProv =  CotizacionesProveedores::find($cotizacionProveedorId);
+                    if($cotProv){
+                        $cotProv->observaciones = $comentario;
+                        $cotProv->save();
+                    }
                 }
             }
 
@@ -137,14 +147,14 @@ class CotizacionesController extends Controller
                 'detalles:id,importe_unitario,detalle_solicitud_id,cotizaciones_proveedores_proveedores_id',
                 'detalles.detalle_solicitud'
                 ])
-                ->get(['id', 'proveedores_id', 'cotizaciones_id', 'ruta', 'seleccionado', 'autorizado', 'contacto_id', 'auto_gg', 'auto_admin', 'compras']);
+                ->get(['id', 'proveedores_id', 'cotizaciones_id', 'ruta', 'seleccionado', 'autorizado', 'contacto_id', 'auto_gg', 'auto_admin', 'compras', 'observaciones']);
 
             // Regreso el objeto data con los detalles y
             //data cotización con la información de la cotización.
             return response()->json([
                 'status' => 'success',
                 'data' => $data,
-                'dataCotizacion' => $cotizacion
+                'dataCotizacion' => new CotizacionesResource($cotizacion)
             ]);
         } else {
             return response()->json([

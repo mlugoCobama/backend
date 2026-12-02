@@ -141,8 +141,8 @@ class ComprasGeneralesService
         $dataSolicitud->tipo                = $tipoSolicitud;
         $dataSolicitud->com_cat_sistemas_auto_id   = $data["sistema"] ?? null;
         // Si es una solicitud del infraestructura
-        $dataSolicitud->auto_admin                       = $isInfra ? ($isSopGas ? 0 : 1) : 0;
-        $dataSolicitud->auto_gg                          = $isInfra ? ($isSopGas ? 0 : 1) : 0;
+        $dataSolicitud->auto_admin                       = 0;
+        $dataSolicitud->auto_gg                          = 0;
         $dataSolicitud->estatus                          = 2;
 
         if ($isInfra) {

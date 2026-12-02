@@ -25,8 +25,11 @@ class CotizacionesProveedores extends Model
         'ruta',
         'seleccionado',
         'autorizado',
+        'compras',
         'contacto_id',
-        'motivo'
+        'auto_admin',
+        'auto_gg',
+        'observaciones'
     ];
     /**
      * Nombre de la tabla
