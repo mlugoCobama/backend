@@ -41,7 +41,7 @@ Route::prefix('renault')->group(function () {
 
     Route::get('visor-citas/datos-ingreso/{id}', [ VisorCitasController::class, 'getDatosIngreso'])->name('visor-citas.getDatosEntrada');
     Route::get('visor-citas/datos-cita/{id}', [ VisorCitasController::class, 'getDatosCita'])->name('visor-citas.getDatosCita');
-    Route::post('auth/login', [LoginController::class, 'loginMobile']);
+    Route::post('auth/login', [LoginController::class, 'loginMobile'])->name('renault.auth.loginMobile');
     Route::get('visor-citas/orden-servicio/{id}', [ VisorCitasController::class, 'descargarPdfOrdenServicio'])->name('visor-citas.descargarOrdenServicio');
     Route::get('visor-citas/encuesta-satisfaccion/{id}', [ EncuestaCitaController::class, 'descargarPdfEncuesta'])->name('visor-citas.descargarPdfEncuesta');
     Route::get('visor-citas/{intercompania}/{apv}/{fechaInicial}/{fechaFinal}', [ VisorCitasController::class, 'datosFiltrados'])->name('visor-citas.datosFiltrados');

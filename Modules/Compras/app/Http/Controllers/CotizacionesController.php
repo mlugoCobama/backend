@@ -328,44 +328,56 @@ class CotizacionesController extends Controller
     public function storeAutorizacionCotizacion(Request $request)
     {
         $request->validate([
-            'cotizacion' => 'required',
+            'cotizacion'      => 'required',
             'solicitudCompra' => 'required',
-            'autoriza' => 'required|in:auto_admin,auto_gg',
-            'motivo' => 'nullable|string',
+            'autoriza'        => 'required|in:auto_admin,auto_gg',
+            'motivo'          => 'nullable|string',
         ]);
 
         $campoAutoriza = $request->autoriza;
-        $camposPermitidos = ['auto_admin', 'auto_gg'];
+        $cotizacionId  = $request->cotizacion['cotizaciones_id'];
 
-        DB::transaction(function () use ($request, $campoAutoriza, $camposPermitidos) {
+        DB::transaction(function () use ($request, $campoAutoriza, $cotizacionId) {
             $cotizacionProveedor = CotizacionesProveedores::find($request->cotizacion['id']);
 
-            if ($cotizacionProveedor && in_array($campoAutoriza, $camposPermitidos)) {
+            if ($cotizacionProveedor) {
+                CotizacionesProveedores::where('cotizaciones_id', $cotizacionId)
+                    ->update([$campoAutoriza => 0]);
+
                 $cotizacionProveedor->{$campoAutoriza} = 1;
+                $cotizacionProveedor->save();
 
-                if ($cotizacionProveedor->auto_admin == 1 && $cotizacionProveedor->auto_gg == 1) {
-                    $cotizacionProveedor->autorizado = 1;
-                    $cotizacionProveedor->seleccionado = 1;
-                }
-
-                if(!empty($request->motivo)){
-                    $motivo =  new ObservacionCotizacion();
-                    $motivo->cotizacion_id = $request->cotizacion['cotizaciones_id'];
-                    $motivo->user_id = $request->user()->id;
-                    $motivo->motivo = $request->motivo;
+                if (!empty($request->motivo)) {
+                    $motivo = new ObservacionCotizacion();
+                    $motivo->cotizacion_id   = $cotizacionId;
+                    $motivo->user_id         = $request->user()->id;
+                    $motivo->motivo          = $request->motivo;
                     $motivo->tipo_movimiento = 'Cambio de Proveedor';
-                    $motivo->fecha = now();
+                    $motivo->fecha           = now();
                     $motivo->save();
                 }
 
-                $cotizacionProveedor->save();
+                $tieneAdmin = CotizacionesProveedores::where('cotizaciones_id', $cotizacionId)
+                    ->where('auto_admin', 1)
+                    ->first();
+
+                $tieneGG = CotizacionesProveedores::where('cotizaciones_id', $cotizacionId)
+                    ->where('auto_gg', 1)
+                    ->exists();
+
+                if ($tieneAdmin && $tieneGG) {
+                    CotizacionesProveedores::where('cotizaciones_id', $cotizacionId)->update(['autorizado'   => 0, 'seleccionado' => 0]);
+                    $tieneAdmin->autorizado   = 1;
+                    $tieneAdmin->seleccionado = 1;
+                    $tieneAdmin->save();
+                }
             }
 
             $solicitudCompra = SolicitudesCompra::find($request->solicitudCompra['id']);
 
             if ($solicitudCompra) {
                 $solicitudCompra->{$campoAutoriza} = 1;
-                   $autorizacionesBase = $solicitudCompra->auto_admin == 1 && $solicitudCompra->auto_gg == 1;
+                $autorizacionesBase = $solicitudCompra->auto_admin == 1 && $solicitudCompra->auto_gg == 1;
 
                 if (($autorizacionesBase && $solicitudCompra->tipo != 2)
                     || ($autorizacionesBase && $solicitudCompra->tipo == 2 && $solicitudCompra->auto_macro == 1)) {
