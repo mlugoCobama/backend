@@ -35,7 +35,7 @@ class CotizacionesService
     public function desmarcarCotizacionSeleccionada($cotizacionId)
     {
         CotizacionesProveedores::where('cotizaciones_id', $cotizacionId)
-            ->update(['seleccionado' => 0]);
+            ->update(['seleccionado' => 0, 'autorizado' => 0, 'auto_admin' => 0, 'compras' => 0]);
     }
 
     /** ***********************************************************************
