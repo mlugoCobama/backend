@@ -47,5 +47,10 @@ class User extends Authenticatable
         'password' => 'hashed',
     ];
 
+    public function twoFactor()
+    {
+        return $this->hasOne(UserTwoFactor::class, 'external_user_id', 'id_usuario');
+    }
+
 
 }

@@ -99,7 +99,7 @@ Route::middleware(['auth:sanctum'])->prefix('compras')->group(function () {
 
     Route::post('/Cotizaciones/devolver-a-cotizacion/{id}', [CotizacionesController::class, 'devolveraCotizacion'])->name('Cotizaciones.devolveraCotizacion');
     Route::put('/autorizar-cotizacion/{id}',[CotizacionesController::class, 'autorizarCotizacion'])->name('Cotizaciones.autorizarCotizacion');
-    Route::post('/autorizar-cotizacion' ,[CotizacionesController::class, 'storeAutorizacionCotizacion'])->name('Cotizaciones.storeAutorizacionCotizacion');
+    Route::post('/autorizar-cotizacion' ,[CotizacionesController::class, 'storeAutorizacionCotizacion'])->name('Cotizaciones.storeAutorizacionCotizacion')->middleware('verify.2fa');
 
 
     Route::post('/solicitar-autorizacion/{id}',[CotizacionesController::class, 'limpiarAutorizaciones'])->name('Cotizaciones.solicitaAutorizacion');

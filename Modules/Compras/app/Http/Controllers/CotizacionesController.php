@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use App\Enums\EstatusSolicitud;
 use App\Helpers\NotificationHelper;
+use App\Models\UserTwoFactor;
 //Models
 use Modules\Compras\Models\Cotizaciones;
 use Modules\Compras\Models\CotizacionesProveedores;
@@ -382,7 +383,20 @@ class CotizacionesController extends Controller
         $campoAutoriza = $request->autoriza;
         $cotizacionId  = $request->cotizacion['cotizaciones_id'];
 
-        DB::transaction(function () use ($request, $campoAutoriza, $cotizacionId) {
+        $userId = $request->user()->id;
+        $utf = UserTwoFactor::where('external_user_id', $request->user()->id)->first() ?? null;
+        $roles = array_filter(array_map('trim', explode(',', $utf->field_access ?? '')),'strlen');
+        $puedeAutorizar = in_array($campoAutoriza, $roles, true);
+
+        if(!$puedeAutorizar){
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'El codigo ingresado no es valido para esta autorizacion',
+                'data'    => []
+            ]);
+        }
+
+        DB::transaction(function () use ($request, $campoAutoriza, $cotizacionId, $userId) {
             $cotizacionProveedor = CotizacionesProveedores::find($request->cotizacion['id']);
 
             if ($cotizacionProveedor) {
@@ -395,7 +409,7 @@ class CotizacionesController extends Controller
                 if (!empty($request->motivo)) {
                     $motivo = new ObservacionCotizacion();
                     $motivo->cotizacion_id   = $cotizacionId;
-                    $motivo->user_id         = $request->user()->id;
+                    $motivo->user_id         = $userId;
                     $motivo->motivo          = $request->motivo;
                     $motivo->tipo_movimiento = 'Cambio de Proveedor';
                     $motivo->fecha           = now();
