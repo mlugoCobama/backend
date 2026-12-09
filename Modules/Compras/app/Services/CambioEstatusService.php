@@ -39,6 +39,10 @@ public function actStatusOrdenSolicitud($idOrdenCompra, $statusOrdenCompra, $est
                 }
             }
 
+            if ((int) $statusOrdenCompra === EstatusOrdenCompra::SOLICITADO_PAGO || (int) $estatusSolicitud === EstatusSolicitud::SOLICITADO_PAGO) {
+                app(PagosCorteService::class)->generarObligacionesDesdeOrdenCompra($orden->id);
+            }
+
             return [
                 'idSolicitud' => $solicitud->id     ??  null,
                 'idCotizacion' => $cotizacion->id   ??  null,
@@ -74,6 +78,10 @@ public function actStatusSolicitudOrden($idSolicitud, $estatusSolicitud, $estatu
                         $orden->surtido_solcitado = 1;
                     }
                     $orden->save();
+
+                    if ((int) $estatusOrdenCompra === EstatusOrdenCompra::SOLICITADO_PAGO || (int) $estatusSolicitud === EstatusSolicitud::SOLICITADO_PAGO) {
+                        app(PagosCorteService::class)->generarObligacionesDesdeOrdenCompra($orden->id);
+                    }
                 }
             }
 

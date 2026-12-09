@@ -27,6 +27,7 @@ use Modules\Compras\Models\OrdenCompra;
 use Modules\Compras\Models\ProveedorContacto;
 use Modules\Compras\Models\SolicitudesCompra;
 use Modules\Compras\Services\OrdenCompraService;
+use Modules\Compras\Services\PagosCorteService;
 use ZipArchive;
 
 /**
@@ -54,7 +55,8 @@ class DocumentosOrdenesComprasController extends Controller
      */
     public function __construct(
         protected CfdiService $cfdiService,
-        protected OrdenCompraService $ordenCompraService
+        protected OrdenCompraService $ordenCompraService,
+        protected PagosCorteService $pagosCorteService
     ) {}
 
     /**
@@ -98,6 +100,9 @@ class DocumentosOrdenesComprasController extends Controller
                     $docsOrdenCompra->total = $factura['total'] ?? null;
                     $docsOrdenCompra->emisor_rfc = $factura['emisor_rfc'] ?? null;
                     $docsOrdenCompra->save();
+
+                    $this->pagosCorteService->vincularFacturaAObligacion($orden, $docsOrdenCompra);
+
                     $conceptosFacturaCargada = $this->cfdiService->extraerConceptosUploadFile($request->file('factura_xml'));
                     $conceptosFacturados = $this->cfdiService->isEntregaTotal($orden->cotizacion->solicitudes_compra_id, $conceptosFacturaCargada) ?? false;
 
@@ -194,6 +199,9 @@ class DocumentosOrdenesComprasController extends Controller
                     $docsOrdenCompra->total = $factura['total'] ?? null;
                     $docsOrdenCompra->emisor_rfc = $factura['emisor_rfc'] ?? null;
                     $docsOrdenCompra->save();
+
+                    $this->pagosCorteService->vincularFacturaAObligacion($orden, $docsOrdenCompra);
+
                     $conceptosFacturaCargada = $this->cfdiService->extraerConceptosUploadFile($request->file('factura_xml'));
                     $conceptosFacturados = $this->cfdiService->isEntregaTotal($orden->cotizacion->solicitudes_compra_id, $conceptosFacturaCargada) ?? false;
 
