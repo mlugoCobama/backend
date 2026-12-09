@@ -42,7 +42,7 @@ class EstatusSolicitud
             self::AUTORIZADA => 'AUTORIZADA',
             //No mover ningún estado hasta aquí
 
-            self::AUTORIZADO_A_PAGO => 'AUTORIZADO A PAGO',
+            self::AUTORIZADO_A_PAGO => 'ESP. AUTORIZACIÓN A PAGO',
             self::EN_SURTIDO => 'EN SURTIDO',
             self::ENTREGADA => 'ENTREGADA',
             self::FACTURADO => 'POR FACTURAR',

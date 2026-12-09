@@ -26,6 +26,7 @@ use Modules\Compras\Http\Controllers\SyncController;
 use Modules\Compras\Http\Controllers\TagController;
 use Modules\Compras\Http\Controllers\TokaController;
 use Modules\Compras\Http\Controllers\AlmacenProductosController;
+use Modules\Compras\Http\Controllers\RequisicionesPagosController;
 
 /*
  *--------------------------------------------------------------------------
@@ -63,6 +64,9 @@ Route::middleware(['auth:sanctum'])->prefix('compras')->group(function () {
     Route::resource('CatalogoProductos', CatalogoProductosController::class);
     Route::resource('CatalogoPrecios', CatalogoPreciosController::class);
     Route::resource('AlmacenProductos', AlmacenProductosController::class);
+
+    Route::get('RequisicionesPagos/cortes', [RequisicionesPagosController::class, 'listarCortes'])->name('RequisicionesPagos.listarCortes');
+    Route::resource('RequisicionesPagos', RequisicionesPagosController::class);
 
     Route::post('AlmacenProductos/Existencias/Filtro', [AlmacenProductosController::class, 'getExistenciasAlmacen'])->name('AlmacenProductos.getExistenciasAlmacen');
     Route::post('AlmacenProductos/Movimientos', [AlmacenProductosController::class, 'getMoviemientosAlmacen'])->name('AlmacenProductos.getMovimientosAlmacen');

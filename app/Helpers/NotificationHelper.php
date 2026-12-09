@@ -12,7 +12,7 @@ class NotificationHelper
 {
     public static function sendNotificationEstatusChange($idSolicitudCompra, $estatus)
     {
-        
+
           EnviarCorreoCambioEstatus::dispatch($idSolicitudCompra, $estatus);
 
     }
