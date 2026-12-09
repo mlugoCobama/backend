@@ -9,6 +9,7 @@ use App\Http\Controllers\EnergeticosController;
 use App\Http\Controllers\IngresosGastosController;
 use App\Http\Controllers\LoginController;
 use App\Http\Controllers\MigracionUcoipController;
+use App\Http\Controllers\TwoFactorController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -31,6 +32,14 @@ Route::get('/auth/login', [LoginController::class, 'loginValidate'])->name('logi
 
 Route::middleware('auth:sanctum')->get('/user', function (Request $request) {
     return $request->user();
+});
+
+Route::middleware('auth:sanctum')->group(function () {
+    Route::get('/2fa/status', [TwoFactorController::class, 'estado']);
+    Route::post('/2fa/setup/user', [TwoFactorController::class, 'generarSecretoParaUsuario']);
+    Route::post('/2fa/setup', [TwoFactorController::class, 'generarSecreto']);
+    Route::post('/2fa/confirm', [TwoFactorController::class, 'confirmarActivacion']);
+    Route::delete('/2fa/{externalUserId}', [TwoFactorController::class, 'reiniciarUsuario']);
 });
 
 Route::middleware('auth:sanctum')->group( function () {

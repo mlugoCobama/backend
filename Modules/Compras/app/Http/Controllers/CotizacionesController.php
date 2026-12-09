@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use App\Enums\EstatusSolicitud;
 use App\Helpers\NotificationHelper;
+use App\Models\UserTwoFactor;
 //Models
 use Modules\Compras\Models\Cotizaciones;
 use Modules\Compras\Models\CotizacionesProveedores;
@@ -24,6 +25,7 @@ use Modules\Compras\Services\CambioEstatusService;
 use Modules\Compras\Services\CotizacionesService;
 use Illuminate\Http\JsonResponse;
 use Modules\Compras\Models\ObservacionCotizacion;
+use Modules\Compras\Transformers\CotizacionesResource;
 
 /**
  * Class CotizacionesController
@@ -97,8 +99,17 @@ class CotizacionesController extends Controller
 
             if ($request->hasFile('files')) {
                 foreach ($request->file('files') as $cotizacionProveedorId => $file) {
-
                     $this->storeDocCotizacion($cotizacionProveedorId, $file);
+                }
+            }
+
+            if (isset($data['comentarios'])) {
+                foreach ($data['comentarios'] as $cotizacionProveedorId => $comentario) {
+                    $cotProv =  CotizacionesProveedores::find($cotizacionProveedorId);
+                    if($cotProv){
+                        $cotProv->observaciones = $comentario;
+                        $cotProv->save();
+                    }
                 }
             }
 
@@ -137,14 +148,14 @@ class CotizacionesController extends Controller
                 'detalles:id,importe_unitario,detalle_solicitud_id,cotizaciones_proveedores_proveedores_id',
                 'detalles.detalle_solicitud'
                 ])
-                ->get(['id', 'proveedores_id', 'cotizaciones_id', 'ruta', 'seleccionado', 'autorizado', 'contacto_id', 'auto_gg', 'auto_admin', 'compras']);
+                ->get(['id', 'proveedores_id', 'cotizaciones_id', 'ruta', 'seleccionado', 'autorizado', 'contacto_id', 'auto_gg', 'auto_admin', 'compras', 'observaciones']);
 
             // Regreso el objeto data con los detalles y
             //data cotización con la información de la cotización.
             return response()->json([
                 'status' => 'success',
                 'data' => $data,
-                'dataCotizacion' => $cotizacion
+                'dataCotizacion' => new CotizacionesResource($cotizacion)
             ]);
         } else {
             return response()->json([
@@ -315,7 +326,42 @@ class CotizacionesController extends Controller
      */
     public function recotizar($idSolictud){
         $solicitudActualizada = $this->statusService->actStatusSolicitudOrden($idSolictud, EstatusSolicitud::EN_COTIZACION, EstatusOrdenCompra::EN_ORDEN_COMPRA);
+
         $this->cotizacionesService->desmarcarCotizacionSeleccionada($solicitudActualizada['idCotizacion']);
+
+        return response()->json([
+            'status' => 'success',
+            'data' => [],
+            'message' => 'La solicitud ha sido devuelta para su re cotización'
+        ]);
+    }
+
+    public function devolveraCotizacion($idSolictud, Request $request){
+        $solicitudActualizada = SolicitudesCompra::with('Cotizaciones')->find($idSolictud);
+
+        if($solicitudActualizada){
+            $solicitudActualizada->auto_admin = 0;
+            $solicitudActualizada->auto_gg = 0;
+            $solicitudActualizada->estatus = EstatusSolicitud::EN_COTIZACION;
+            $solicitudActualizada->save();
+
+            if($solicitudActualizada->cotizaciones){
+                $idCotizacion = $solicitudActualizada->cotizaciones->id;
+
+                $this->cotizacionesService->desmarcarCotizacionSeleccionada($idCotizacion);
+
+                if (!empty($request->observacion)) {
+                    $motivo = new ObservacionCotizacion();
+                    $motivo->cotizacion_id   = $idCotizacion;
+                    $motivo->user_id         = $request->user()->id;
+                    $motivo->motivo          = $request->observacion;
+                    $motivo->tipo_movimiento = 'Solicitud Recotizacion';
+                    $motivo->fecha           = now();
+                    $motivo->save();
+                }
+            }
+        }
+
 
         return response()->json([
             'status' => 'success',
@@ -337,7 +383,20 @@ class CotizacionesController extends Controller
         $campoAutoriza = $request->autoriza;
         $cotizacionId  = $request->cotizacion['cotizaciones_id'];
 
-        DB::transaction(function () use ($request, $campoAutoriza, $cotizacionId) {
+        $userId = $request->user()->id;
+        $utf = UserTwoFactor::where('external_user_id', $request->user()->id)->first() ?? null;
+        $roles = array_filter(array_map('trim', explode(',', $utf->field_access ?? '')),'strlen');
+        $puedeAutorizar = in_array($campoAutoriza, $roles, true);
+
+        if(!$puedeAutorizar){
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'El codigo ingresado no es valido para esta autorizacion',
+                'data'    => []
+            ]);
+        }
+
+        DB::transaction(function () use ($request, $campoAutoriza, $cotizacionId, $userId) {
             $cotizacionProveedor = CotizacionesProveedores::find($request->cotizacion['id']);
 
             if ($cotizacionProveedor) {
@@ -350,7 +409,7 @@ class CotizacionesController extends Controller
                 if (!empty($request->motivo)) {
                     $motivo = new ObservacionCotizacion();
                     $motivo->cotizacion_id   = $cotizacionId;
-                    $motivo->user_id         = $request->user()->id;
+                    $motivo->user_id         = $userId;
                     $motivo->motivo          = $request->motivo;
                     $motivo->tipo_movimiento = 'Cambio de Proveedor';
                     $motivo->fecha           = now();
@@ -379,8 +438,7 @@ class CotizacionesController extends Controller
                 $solicitudCompra->{$campoAutoriza} = 1;
                 $autorizacionesBase = $solicitudCompra->auto_admin == 1 && $solicitudCompra->auto_gg == 1;
 
-                if (($autorizacionesBase && $solicitudCompra->tipo != 2)
-                    || ($autorizacionesBase && $solicitudCompra->tipo == 2 && $solicitudCompra->auto_macro == 1)) {
+                if (($autorizacionesBase && $solicitudCompra->tipo != 2) || ($autorizacionesBase && $solicitudCompra->tipo == 2 && $solicitudCompra->auto_macro == 1)) {
                     $solicitudCompra->estatus = EstatusSolicitud::EN_ORDEN_COMPRA;
                 }
 

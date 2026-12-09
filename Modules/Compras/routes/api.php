@@ -26,6 +26,7 @@ use Modules\Compras\Http\Controllers\SyncController;
 use Modules\Compras\Http\Controllers\TagController;
 use Modules\Compras\Http\Controllers\TokaController;
 use Modules\Compras\Http\Controllers\AlmacenProductosController;
+use Modules\Compras\Http\Controllers\RequisicionesPagosController;
 
 /*
  *--------------------------------------------------------------------------
@@ -64,6 +65,9 @@ Route::middleware(['auth:sanctum'])->prefix('compras')->group(function () {
     Route::resource('CatalogoPrecios', CatalogoPreciosController::class);
     Route::resource('AlmacenProductos', AlmacenProductosController::class);
 
+    Route::get('RequisicionesPagos/cortes', [RequisicionesPagosController::class, 'listarCortes'])->name('RequisicionesPagos.listarCortes');
+    Route::resource('RequisicionesPagos', RequisicionesPagosController::class);
+
     Route::post('AlmacenProductos/Existencias/Filtro', [AlmacenProductosController::class, 'getExistenciasAlmacen'])->name('AlmacenProductos.getExistenciasAlmacen');
     Route::post('AlmacenProductos/Movimientos', [AlmacenProductosController::class, 'getMoviemientosAlmacen'])->name('AlmacenProductos.getMovimientosAlmacen');
     Route::post('AlmacenProductos/Salidas/Subir/Acuse', [AlmacenProductosController::class, 'subirAcuse'])->name('AlmacenProductos.subirAcuse');
@@ -96,8 +100,10 @@ Route::middleware(['auth:sanctum'])->prefix('compras')->group(function () {
 
 
     Route::get('/Cotizaciones/volver-a-cotizar/{id}', [CotizacionesController::class, 'recotizar'])->name('Cotizaciones.recotizar');
+
+    Route::post('/Cotizaciones/devolver-a-cotizacion/{id}', [CotizacionesController::class, 'devolveraCotizacion'])->name('Cotizaciones.devolveraCotizacion');
     Route::put('/autorizar-cotizacion/{id}',[CotizacionesController::class, 'autorizarCotizacion'])->name('Cotizaciones.autorizarCotizacion');
-    Route::post('/autorizar-cotizacion' ,[CotizacionesController::class, 'storeAutorizacionCotizacion'])->name('Cotizaciones.storeAutorizacionCotizacion');
+    Route::post('/autorizar-cotizacion' ,[CotizacionesController::class, 'storeAutorizacionCotizacion'])->name('Cotizaciones.storeAutorizacionCotizacion')->middleware('verify.2fa');
 
 
     Route::post('/solicitar-autorizacion/{id}',[CotizacionesController::class, 'limpiarAutorizaciones'])->name('Cotizaciones.solicitaAutorizacion');

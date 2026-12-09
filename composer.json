@@ -19,6 +19,7 @@
         "laravel/tinker": "^2.8",
         "maatwebsite/excel": "^4.0",
         "nwidart/laravel-modules": "^11.0",
+        "pragmarx/google2fa-laravel": "^3.0",
         "setasign/fpdf": "^1.8",
         "setasign/fpdi": "^2.6",
         "spatie/laravel-permission": "^6.21"

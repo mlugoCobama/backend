@@ -242,8 +242,14 @@ class SolicitudesMacroController extends Controller
             $solicitudCompra->auto_macro = 1;
             $hasCotizacion = Cotizaciones::where('solicitudes_compra_id', $id )->first();
             if($hasCotizacion){
-                $solicitudCompra->estatus = EstatusSolicitud::EN_COTIZACION;
-                NotificationHelper::sendNotificationEstatusChange($solicitudCompra->id, 'En cotización');
+                if($solicitudCompra->auto_macro == 1 && $solicitudCompra->auto_admin == 1 && $solicitudCompra->auto_gg == 1){
+                    $solicitudCompra->estatus = EstatusSolicitud::EN_ORDEN_COMPRA;
+                    NotificationHelper::sendNotificationEstatusChange($solicitudCompra->id, 'Generar Orden de Compra');
+                }else{
+                    $solicitudCompra->estatus = EstatusSolicitud::EN_COTIZACION;
+                    NotificationHelper::sendNotificationEstatusChange($solicitudCompra->id, 'En cotización');
+                }
+
             }else{
                 $solicitudCompra->estatus = EstatusSolicitud::SOLICITADO;
                 NotificationHelper::sendNotificationEstatusChange($solicitudCompra->id, 'Solicitado');

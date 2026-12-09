@@ -276,6 +276,7 @@ class OrdenCompraService{
             //
             // 2. COMPRAS DE CONTADO
             // Regla: Se paga primero -> después se entrega -> por último se verifica factura.
+            // Regla: Si se factura y aun no se paga se mantiene en Solicitado a Pago
             // No se finaliza hasta que está pagada, entregada y facturada.
             //
             else {
@@ -284,15 +285,17 @@ class OrdenCompraService{
                     $estatusOrdenFinal = EstatusOrdenCompra::FINALIZADA;
                     $estatusSolicitudFinal = EstatusSolicitud::FINALIZADA;
 
-                // No esta pagada, es entrega completa y no faltan facturas
-                } else {
+                // No esta pagada, y no faltan facturas
+                } elseif($orden->pagado != 1 && !$faltanFacturas){
+                    $estatusOrdenFinal = EstatusOrdenCompra::SOLICITADO_PAGO;
+                    $estatusSolicitudFinal = EstatusSolicitud::SOLICITADO_PAGO;
+                }
+                else {
                     // Si aún no se paga, no se ha entregado o falta factura, se queda en surtido/proceso
                     $estatusOrdenFinal = EstatusOrdenCompra::EN_SURTIDO;
                     $estatusSolicitudFinal = EstatusSolicitud::EN_SURTIDO;
                 }
             }
-
-
         }
 
         if ($statusOrdenCompra === EstatusOrdenCompra::EN_SURTIDO) {
