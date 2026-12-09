@@ -8,7 +8,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Modules\Compras\Models\AcuseEntrega;
-use Modules\Compras\Models\AlmacenCompras;
+use Modules\Compras\Models\DetalleEntrega;
 
 use Modules\Compras\Models\Cotizaciones;
 use Modules\Compras\Models\OrdenCompra;
@@ -18,28 +18,53 @@ use App\Enums\EstatusOrdenCompra;
 use App\Enums\EstatusSolicitud;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
-use Illuminate\Support\Facades\Log;
 use Modules\Compras\Models\DetalleSolicitud;
+use Modules\Compras\Services\AlmacenProductosService;
+use Modules\Compras\Services\OrdenCompraService;
 use Modules\Ucoip\Services\HardwareService;
 use Modules\Ucoip\Services\ResguardosService;
 
+/**
+ * Controlador para la recepción y generación de acuses de entrega de órdenes de compra,
+ * gestión de entradas a almacén y registro/asignación de hardware en inventario Ucoip.
+ */
 class AcuseEntregaController extends Controller
 {
 
-protected $hardwareService;
-protected $resguardoService;
+    /** @var HardwareService */
+    protected $hardwareService;
+    /** @var ResguardosService */
+    protected $resguardoService;
+    /** @var OrdenCompraService */
+    protected $ocService;
+    /** @var AlmacenProductosService */
+    protected $almProService;
+
+    /**
+     * Inicializa los servicios dependientes para la gestión de acuses, hardware e inventario.
+     *
+     * @param HardwareService $hardwareService
+     * @param ResguardosService $resguardoService
+     * @param OrdenCompraService $ocService
+     * @param AlmacenProductosService $almProService
+     */
     public function __construct(
         HardwareService $hardwareService,
-        ResguardosService $resguardoService
+        ResguardosService $resguardoService,
+        OrdenCompraService $ocService,
+        AlmacenProductosService $almProService
     ){
         $this->hardwareService = $hardwareService;
         $this->resguardoService = $resguardoService;
+        $this->ocService =  $ocService;
+         $this->almProService =  $almProService;
     }
     /**
-     * Display a listing of the resource.
+     * Muestra el listado de solicitudes de compra con sus detalles y cotizaciones asociadas.
+     *
      */
     public function index()
-    {   
+    {
         $data = [];
 
         $solicitudesCompras =  SolicitudesCompra::get();
@@ -52,7 +77,7 @@ protected $resguardoService;
             $data["solicitud $solicitud->folio"]['detalles'] =  $detalles;
             $data["solicitud $solicitud->folio"]['cotización'] = $cotizaciones;
         }
-        
+
         return response()->json([
             'data' => $data
         ]);
@@ -68,59 +93,11 @@ protected $resguardoService;
     }
 
     /**
-     * Store a newly created resource in storage.
+     * Registra un nuevo acuse de entrega, ingresa mercancía a almacén y registra hardware en inventario si aplica.
+     *
+     * @param Request $request
      */
-    public function store1(Request $request)
-    {
-        try {
-            DB::beginTransaction();
-
-            $userId = $request->user()->id;
-
-            $validated = $request->validate([
-                'archivo' => 'required|file|mimes:pdf',
-                'observaciones' => 'nullable|string',
-                'orden_compra_id' => 'required|integer',
-                'detalles_entrada' => 'nullable',
-            ]);
-
-            $ordenCompraId = $validated['orden_compra_id'];
-            $file = $request->file('archivo');
-
-            $this->storeAcuse($ordenCompraId, $file, $validated);
-            $this->ingresarAlmacen($validated['detalles_entrada'], $userId);
-
-            $esEntregaCompleta = $this->esEntregaCompleta($ordenCompraId); 
-
-            $this->actStatusOrdenSolicitud(
-                $ordenCompraId,
-                EstatusOrdenCompra::ENTREGADA,
-                EstatusSolicitud::ENTREGADA,
-                $esEntregaCompleta
-            );
-
-
-
-            DB::commit();
-
-            return response()->json([
-                'status' => 'success',
-                'message' => 'Acuse de entrega creado correctamente',
-                'data' => []
-            ], 201);
-
-        } catch (\Throwable $e) {
-            DB::rollBack();
-
-            return response()->json([
-                'status' => 'error',
-                'message' => 'Error al crear el acuse de entrega',
-                'error' => $e->getMessage()
-            ], 500);
-        }
-    }
-
-public function store(Request $request)
+    public function store(Request $request)
 {
     try {
 
@@ -152,16 +129,17 @@ public function store(Request $request)
         // guardar acuse
         $this->storeAcuse($ordenCompraId,$file,$validated);
         // ingresar almacén
-        $this->ingresarAlmacen(json_encode($detallesEntrada),$userId);
+        $this->ingresarAlmacen(json_encode($detallesEntrada), $userId, $validated['intercompania'] );
         // guardar inventario solo si aplica
-        if($requiereInventario && count($inventario)>0){
+        if($requiereInventario && count($inventario) > 0){
             $this->guardarInventario($inventario, $validated['intercompania']);
         }
 
-        $esEntregaCompleta = $this->esEntregaCompleta($ordenCompraId);
+        $esEntregaCompleta = $this->ocService->esEntregaCompleta($ordenCompraId);
 
 
-        $this->actStatusOrdenSolicitud($ordenCompraId,EstatusOrdenCompra::ENTREGADA,EstatusSolicitud::ENTREGADA,$esEntregaCompleta);
+         $this->ocService->actStatusOrdenSolicitud($ordenCompraId,EstatusOrdenCompra::ENTREGADA,EstatusSolicitud::ENTREGADA,$esEntregaCompleta);
+
         DB::commit();
 
         return response()->json([
@@ -187,7 +165,9 @@ public function store(Request $request)
 
 
     /**
-     * Show the specified resource.
+     * Obtiene los detalles de la solicitud de compra para validación de entregas en almacén.
+     *
+     * @param int|string $id ID de la solicitud de compra
      */
     public function show($id)
     {
@@ -195,13 +175,12 @@ public function store(Request $request)
         ->with('unidadMedida')
         ->with('almacenCompras.salidas')
                 ->confirmadas()
-                // ->pendientes()
                 ->get());
 
         $todasEnCero = $detalles->every(function ($detalle) {
             //existencia registrada en la tabla almacen
             $existencias = $detalle->almacenCompras->existencia ?? 0;
-            //material que ya fue entregado y que fue usado 
+            //material que ya fue entregado y que fue usado
             $salidasDetalle = $detalle->almacenCompras?->salidas ? $detalle->almacenCompras->salidas->sum('cantidad') : 0;
             $materialEntregado = $existencias + $salidasDetalle;
 
@@ -209,8 +188,8 @@ public function store(Request $request)
 
             return ($detalle->cantidad - $materialEntregado) <= 0;
         });
-        
-                
+
+
         return response()->json([
             'status' => 'success',
             'data' => $detalles,
@@ -243,129 +222,33 @@ public function store(Request $request)
         //
     }
 
-    public function esEntregaCompleta(int $ordenCompraId): bool
-    {
-        $orden = OrdenCompra::with('cotizacion')->find($ordenCompraId);
-
-        if (!$orden || !$orden->cotizacion) {
-            return false;
-        }
-
-        $solicitudId = $orden->cotizacion->solicitudes_compra_id;
-
-        $detalles = DetalleSolicitud::where('solicitudes_compra_id',$solicitudId)
-        ->with('almacenCompras')
-        ->confirmadas()
-        ->get();
-
-        if ($detalles->isEmpty()) {
-            return false;
-        }
-
-        return $detalles->every(function ($detalle) {
-            $existencia = optional( $detalle->almacenCompras)->existencia ?? 0;
-            return $existencia >= $detalle->cantidad;
-        });
-    }
-
-    public function actStatusOrdenSolicitud(int $idOrdenCompra,int $statusOrdenCompra,int $statusSolicitud,bool $esEntregaCompleta){
-    $orden = OrdenCompra::with(['documentos','cotizacion'])->find($idOrdenCompra);
-
-    if(!$orden || !$orden->cotizacion){
-        return;
-    }
-
-    $solicitud = SolicitudesCompra::find($orden->cotizacion->solicitudes_compra_id);
-
-    if(!$solicitud){
-        return;
-    }
-
-    $faltanFacturas = $orden->documentos()->count() == 0;
-
-    $estatusOrdenFinal = $statusOrdenCompra;
-    $estatusSolicitudFinal = $statusSolicitud;
-
-    // 
-    // COMPRAS A CRÉDITO
-    // 
-    if($orden->modo_pago == 2){
-        // Crédito pendiente de pago
-        if($orden->pagado != 1){
-            if($faltanFacturas){
-                $estatusOrdenFinal =EstatusOrdenCompra::FACTURADO;
-                $estatusSolicitudFinal =EstatusSolicitud::FACTURADO;
-            }else{
-                $estatusOrdenFinal =EstatusOrdenCompra::SOLICITADO_PAGO;
-                $estatusSolicitudFinal =EstatusSolicitud::SOLICITADO_PAGO;
-            }
-        }
-        else{
-            // Ya pagado
-            if($esEntregaCompleta){
-                $estatusOrdenFinal =EstatusOrdenCompra::FINALIZADA;
-                $estatusSolicitudFinal =EstatusSolicitud::FINALIZADA;
-            }else{
-                $estatusOrdenFinal = $statusOrdenCompra;
-                $estatusSolicitudFinal = $statusSolicitud;
-            }
-        }
-    }
-
-    // COMPRAS DE CONTADO
-    else{
-        if($orden->pagado != 1){
-            if($faltanFacturas){
-                $estatusOrdenFinal =EstatusOrdenCompra::FACTURADO;
-                $estatusSolicitudFinal =EstatusSolicitud::FACTURADO;
-            }else{
-                $estatusOrdenFinal =EstatusOrdenCompra::SOLICITADO_PAGO;
-                $estatusSolicitudFinal =EstatusSolicitud::SOLICITADO_PAGO;
-            }
-        }
-        else{
-            if($esEntregaCompleta){
-                if($faltanFacturas){
-                    $estatusOrdenFinal =EstatusOrdenCompra::FACTURADO;
-                    $estatusSolicitudFinal =EstatusSolicitud::FACTURADO;
-                }else{
-                    $estatusOrdenFinal = EstatusOrdenCompra::FINALIZADA;
-                    $estatusSolicitudFinal = EstatusSolicitud::FINALIZADA;
-                }
-            }else{
-                $estatusOrdenFinal = $statusOrdenCompra;
-                $estatusSolicitudFinal = $statusSolicitud;
-            }
-        }
-    }
-
-    $orden->estatus = $estatusOrdenFinal;
-    $orden->save();
-
-    $solicitud->estatus = $estatusSolicitudFinal;
-    $solicitud->save();
-}
 
     /**
      * Recupera un archivo relacionado con una orden de compra desde el servidor.
      *
      * @param int $id ID de la orden de compra.
      * @param string $file Nombre del archivo que se desea recuperar.
-     * @return \Illuminate\Http\Response Archivo solicitado como respuesta HTTP con cabecera Content-Type.
      */
     public function getFile($id, $file)
     {
-        $path = storage_path("app/acuses/$id/$file");
+        $fileName = basename($file);
+        $path = storage_path("app/acuses/{$id}/{$fileName}");
         if (!File::exists($path)) {
             abort(404);
         }
-        $fileContent = File::get($path);
-        $type = File::mimeType($path);
-        return response($fileContent, 200)->header("Content-Type", $type);
+        return response()->file($path);
     }
 
+    /**
+     * Almacena físicamente el archivo PDF del acuse y crea el registro en base de datos.
+     *
+     * @param int $ordenCompraId ID de la orden de compra
+     * @param  $file Archivo PDF subido
+     * @param array $validated Datos validados de la petición
+     * @return void
+     */
     public function storeAcuse($ordenCompraId, $file, $validated){
-        $fechaSubida = now()->format('Y-m-d'); 
+        $fechaSubida = now()->format('Y-m-d');
         $nombreArchivo = "entrega_orden_{$ordenCompraId}_{$fechaSubida}." . $file->getClientOriginalExtension();
 
         $carpeta = 'acuses/' . $ordenCompraId;
@@ -379,12 +262,19 @@ public function store(Request $request)
         $acuse->save();
     }
 
-    public function ingresarAlmacen($dataDetalles,  $idUsuario){
+    /**
+     * Registra el ingreso de mercancía en el almacén por cada detalle de solicitud y actualiza stock.
+     *
+     * @param string $dataDetalles JSON con los detalles de entrada
+     * @param int $idUsuario ID del usuario que registra la entrada
+     * @param int|null $intercompania Clave intercompañía de la empresa
+     */
+    public function ingresarAlmacen($dataDetalles,  $idUsuario, $intercompania = null){
         $datos = json_decode($dataDetalles, true);
         foreach ($datos as  $dato) {
-            $itemAlmacen = AlmacenCompras::where('com_detalle_solicitud_id', $dato['id'])->first();
+            $itemAlmacen = DetalleEntrega::where('com_detalle_solicitud_id', $dato['id'])->first();
             if(!$itemAlmacen){
-                $itemAlmacen = new AlmacenCompras();
+                $itemAlmacen = new DetalleEntrega();
             }
             $itemAlmacen->fecha_actualizacion = Carbon::now()->format('Y-m-d');
             $itemAlmacen->existencia = $this->calcularExistencia( $dato['id'], $dato['recibidos'], 1 );
@@ -395,21 +285,41 @@ public function store(Request $request)
             $itemAlmacen->save();
             if($itemAlmacen->existencia == $itemAlmacen->cantidad){
                 $this->updateStatusAlmacen($dato['id'], 1);
-            } 
+            }
+
+
+            if($dato['producto_id'] && $intercompania){
+                $almProducto = $this->almProService->updateStockAlmPro($intercompania, $dato['producto_id'], $dato['cantidad'], 'e');
+                $this->almProService->storeMovimientoAlmacen($dato['cantidad'], $almProducto->id, 'e', $itemAlmacen->id, null, '',  $idUsuario);
+            }
         }
 
     }
 
+    /**
+     * Calcula la existencia acumulada para un detalle de entrega.
+     *
+     * @param int $idDetalle ID del detalle de solicitud
+     * @param float|int $valorEntrante Cantidad recibida
+     * @param int $tipo Factor multiplicador (+1 entrada, -1 salida)
+     * @return float|int
+     */
     public function calcularExistencia( $idDetalle,  $valorEntrante, $tipo){
-        $itemAlmacen = AlmacenCompras::where('com_detalle_solicitud_id', $idDetalle)->first();
+        $itemAlmacen = DetalleEntrega::where('com_detalle_solicitud_id', $idDetalle)->first();
         if($itemAlmacen){
             $existencia = $itemAlmacen->existencia + ($valorEntrante * $tipo);
         }else{
-            $existencia = ($valorEntrante * $tipo);   
+            $existencia = ($valorEntrante * $tipo);
         }
         return $existencia;
     }
 
+    /**
+     * Actualiza el estatus de almacén en el detalle de la solicitud.
+     *
+     * @param int $idDetSol ID del detalle de solicitud
+     * @param int $status Nuevo estatus (1 = surtido completo)
+     */
     public function updateStatusAlmacen($idDetSol, $status)
     {
         $detalle = DetalleSolicitud::find($idDetSol);
@@ -421,11 +331,17 @@ public function store(Request $request)
 
     }
 
+    /**
+     * Registra piezas de hardware en el módulo Ucoip e implementa la asignación a usuarios o PCs.
+     *
+     * @param array $inventario Lista de dispositivos/activos a registrar
+     * @param int $intercompania Clave intercompañía
+     */
     public function guardarInventario(array $inventario, $intercompania)
     {
 
         foreach($inventario as $activo){
-            $almacen = AlmacenCompras::where('com_detalle_solicitud_id',$activo['detalleId'])->first();
+            $almacen = DetalleEntrega::where('com_detalle_solicitud_id',$activo['detalleId'])->first();
 
             $hardware = $this->hardwareService
             ->storeHardware([
@@ -449,23 +365,12 @@ public function store(Request $request)
                     $this->resguardoService->asignarRecurso($hardware->id,null,$activo['usuario_asignar']);
                 }else{
                     $equipoUsuario = $this->resguardoService->getPcUsuario($activo['usuario_asignar']);
-                    if($equipoUsuario){
+
+                    if(!empty($equipoUsuario)){
                         $this->resguardoService->asignarRecursoPc($equipoUsuario[0]->ucoip_hardware_id, $activo['detalleId']);
 
                     }
                 }
-                 
-
-            //   $resguardo = $this->resguardoService->storeResguardo([
-            //     'id_usuario' => $activo['usuario_asignar'],
-            //     'id_empresa' =>  $intercompania,
-            //     'admin_rt' => 2395
-            //    ]);
-            //    $this->resguardoService->storeDetalle($hardware->id, [], $resguardo->id);
-                    //  ->asignarEquipo(
-                    //     $hardware->id,
-                    //   $activo['usuario_asignar']
-            // );
             }
         }
     }

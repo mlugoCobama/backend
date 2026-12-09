@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Str;
+use Pdo\Mysql;
 
 return [
 
@@ -59,7 +60,7 @@ return [
             'strict' => true,
             'engine' => null,
             'options' => extension_loaded('pdo_mysql') ? array_filter([
-                PDO::MYSQL_ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
+                Mysql::ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
             ]) : [],
         ],
 
@@ -79,7 +80,7 @@ return [
             'strict' => true,
             'engine' => null,
             'options' => extension_loaded('pdo_mysql') ? array_filter([
-                PDO::MYSQL_ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
+                Mysql::ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
             ]) : [],
         ],
 
@@ -123,11 +124,11 @@ return [
         'nissan_universidad' => [
             'driver' => 'sqlsrv',
             'url' => env('DATABASE_URL'),
-            'host' => env('UNIVERSIDAD_DB_HOST', '192.168.112.240'),
+            'host' => env('UNIVERSIDAD_DB_HOST', 'localhost'),
             'port' => env('UNIVERSIDAD_DB_PORT', '1433'),
-            'database' => env('UNIVERSIDAD_DB_DATABASE', 'SISTEMAS'),
-            'username' => env('UNIVERSIDAD_DB_USERNAME', 'SA'),
-            'password' => env('UNIVERSIDAD_DB_PASSWORD', 'C0b4m42024.'),
+            'database' => env('UNIVERSIDAD_DB_DATABASE', 'forge'),
+            'username' => env('UNIVERSIDAD_DB_USERNAME', 'forge'),
+            'password' => env('UNIVERSIDAD_DB_PASSWORD', ''),
             'charset' => 'utf8',
             'prefix' => '',
             'prefix_indexes' => true,
@@ -141,11 +142,11 @@ return [
         'nissan_azcapotzalco' => [
             'driver' => 'sqlsrv',
             'url' => env('DATABASE_URL'),
-            'host' => env('AZCAPOTZALCO_DB_HOST', '192.168.114.240'),
+            'host' => env('AZCAPOTZALCO_DB_HOST', 'localhost'),
             'port' => env('AZCAPOTZALCO_DB_PORT', '1433'),
-            'database' => env('AZCAPOTZALCO_DB_DATABASE', 'SISTEMAS'),
-            'username' => env('AZCAPOTZALCO_DB_USERNAME', 'SystemAutoCO'),
-            'password' => env('AZCAPOTZALCO_DB_PASSWORD', 'C0b4M4A5#23'),
+            'database' => env('AZCAPOTZALCO_DB_DATABASE', 'forge'),
+            'username' => env('AZCAPOTZALCO_DB_USERNAME', 'forge'),
+            'password' => env('AZCAPOTZALCO_DB_PASSWORD', ''),
             'charset' => 'utf8',
             'prefix' => '',
             'prefix_indexes' => true,
@@ -159,11 +160,11 @@ return [
         'nissan_campestre' => [
             'driver' => 'sqlsrv',
             'url' => env('DATABASE_URL'),
-            'host' => env('CAMPESTRE_DB_HOST', '192.168.117.240'),
+            'host' => env('CAMPESTRE_DB_HOST','localhost'),
             'port' => env('CAMPESTRE_DB_PORT', '1433'),
-            'database' => env('CAMPESTRE_DB_DATABASE', 'SISTEMAS'),
-            'username' => env('CAMPESTRE_DB_USERNAME', 'SystemAutoCO'),
-            'password' => env('CAMPESTRE_DB_PASSWORD', 'C0b4M4A5#23'),
+            'database' => env('CAMPESTRE_DB_DATABASE', 'forge'),
+            'username' => env('CAMPESTRE_DB_USERNAME', 'forge'),
+            'password' => env('CAMPESTRE_DB_PASSWORD', ''),
             'charset' => 'utf8',
             'prefix' => '',
             'prefix_indexes' => true,
@@ -190,7 +191,7 @@ return [
             'strict' => true,
             'engine' => null,
             'options' => extension_loaded('pdo_mysql') ? array_filter([
-                PDO::MYSQL_ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
+                Mysql::ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
             ]) : [],
         ],
 
@@ -210,7 +211,8 @@ return [
             'strict' => true,
             'engine' => null,
             'options' => extension_loaded('pdo_mysql') ? array_filter([
-                PDO::MYSQL_ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
+                // PDO::MYSQL_ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
+                Mysql::ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
             ]) : [],
         ],
 
@@ -230,7 +232,7 @@ return [
             'strict' => true,
             'engine' => null,
             'options' => extension_loaded('pdo_mysql') ? array_filter([
-                PDO::MYSQL_ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
+                Mysql::ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
             ]) : [],
         ],
 
@@ -268,11 +270,11 @@ return [
         'renault' => [
             'driver' => 'sqlsrv',
             'url' => env('DATABASE_URL'),
-            'host' => env('RENAULT_DB_HOST', '172.16.40.240'),
+            'host' => env('RENAULT_DB_HOST', 'localhost'),
             'port' => env('RENAULT_DB_PORT', '1433'),
-            'database' => env('RENAULT_DB_DATABASE', 'SISTEMAS'),
-            'username' => env('RENAULT_DB_USERNAME', 'SystemAutoCO'),
-            'password' => env('RENAULT_DB_PASSWORD', 'C0b4M4A5#23'),
+            'database' => env('RENAULT_DB_DATABASE','forge'),
+            'username' => env('RENAULT_DB_USERNAME', 'forge'),
+            'password' => env('RENAULT_DB_PASSWORD', ''),
             'charset' => 'utf8',
             'prefix' => '',
             // 'prefix_indexes' => true,

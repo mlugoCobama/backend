@@ -2,13 +2,19 @@
 
 namespace Modules\Compras\Models;
 
+use App\Traits\Auditable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Modules\Compras\Database\Factories\ProveedorProductoFactory;
 
+/**
+ * Modelo para productos y servicios específicos ofrecidos por un proveedor.
+ *
+ */
 class ProveedorProducto extends Model
 {
     use HasFactory;
+    use Auditable;
 
     /**
      * The attributes that are mass assignable.
@@ -19,7 +25,7 @@ class ProveedorProducto extends Model
         'nombre',
         'descripcion',
         'unidad',
-        'precio_unitario', 
+        'precio_unitario',
         'activo'
     ];
 
@@ -30,12 +36,20 @@ class ProveedorProducto extends Model
         //return ProveedorProductoFactory::new();
     }
 
+    /**
+     * Proveedor que ofrece este producto.
+     *
+     */
     public function proveedor(){
         return $this->belongsTo(Proveedores::class, 'proveedor_id', 'id');
     }
 
+    /**
+     * Categoría a la que pertenece el producto.
+     *
+     */
     public function categorias(){
         return $this->belongsTo(Categorias::class, 'categoria_id', 'id');
     }
-    
+
 }

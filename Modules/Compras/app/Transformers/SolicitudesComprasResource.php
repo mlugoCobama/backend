@@ -76,7 +76,7 @@ class SolicitudesComprasResource extends JsonResource
             'total_facturas' => $this->total_facturas ?? 0,
             'vencido' => !Carbon::parse($this->fecha_entrega)->endOfDay()->isPast(),
         ];
-            
+
     }
 
     /**
@@ -91,13 +91,16 @@ class SolicitudesComprasResource extends JsonResource
         }
 
         if ($tipoSolicitud == 2) {
-            $usuario = UsersResource::collection(DB::connection('dashboard')->select('call SistemaTickets.SP_GetDataAutotanque(' . $usuarioId . ',' . $empresa . ')'));
-
+            $usuario = UsersResource::collection(DB::connection('dashboard')->select('call SistemaTickets.SP_GetDataAutotanque(?,?)', [$usuarioId,$empresa]));
             $nombreCompleto = trim($usuario[0]->firstname . ' ' . $usuario[0]->realname . ' No. Serie:' . $usuario[0]->name);
         } else {
-            $usuario = UsersResource::collection(DB::connection('intranet')->select('call SOPORTEZM.SP_GetUsuarioId(' . $usuarioId . ')'));
+            $usuario = UsersResource::collection(DB::connection('intranet')->select('call SOPORTEZM.SP_GetUsuarioId(?)', [$usuarioId]));
+            if(count($usuario) > 0){
+                $nombreCompleto = trim(($usuario[0]->firstname)  . ' ' . ($usuario[0]->realname));
+            }else{
+                $nombreCompleto = 'No asignado';
+            }
 
-            $nombreCompleto = trim($usuario[0]->firstname . ' ' . $usuario[0]->realname);
         }
 
         if (count($usuario) > 0) {
@@ -124,6 +127,7 @@ class SolicitudesComprasResource extends JsonResource
     {
         $label = ($gg == 1  && $admin == 1 && $tipo == 2 ) ? "ESP. AUT. MACRO" : "ESP. AUT. PLANTA";
         $label2 = ($gg == 1 && $admin == 1  && $macro == 0 && $tipo == 2) ? "ESP. AUT. MACRO" : "EN COTIZACIÓN";
+
         $estados = [
 
             1 => ['estado' => $label,                   'claseEstado' => 'badge-soft-info'],
@@ -140,7 +144,7 @@ class SolicitudesComprasResource extends JsonResource
             12 => ['estado' => 'PAGADO',                'claseEstado' => 'bg-success'],
             13 => ['estado' => 'CARGA COMPLEMENTO',     'claseEstado' => 'bg-secondary'],
             14 => ['estado' => 'FINALIZADO',            'claseEstado' => 'bg-dark'],
-            
+
         ];
 
         return $estados[$estatus] ?? ['estado' => 'DESCONOCIDO', 'claseEstado' => 'bg-secondary'];
@@ -164,7 +168,7 @@ class SolicitudesComprasResource extends JsonResource
 
         if($tipoSolicitud == 2){
             $ordenTrabajo = OrdenTrabajo::where('com_solicitudes_compra_id', $idSolictud)->first();
-        return $ordenTrabajo->orden_trabajo ?? null;
+            return $ordenTrabajo->orden_trabajo ?? null;
         }
 
         return null;
@@ -197,7 +201,7 @@ class SolicitudesComprasResource extends JsonResource
     }
 
     private function setAgenciaName($intercompania){
-        $empresas = [710 => 'NISSAN UNIVERSIDAD', 7051 => 'NISSAN AZCAPOTZALCO', 
+        $empresas = [710 => 'NISSAN UNIVERSIDAD', 7051 => 'NISSAN AZCAPOTZALCO',
             712 => 'NISSAN CAMPESTRE', 700 => 'CORPORATIVO AUTOS SONI',
             240 => 'SERVIGAS DEL VALLE', 7064 => 'RENAULT AZCAPOTZALCO',
             7062 => 'RENAULT ECATEPEC', 7063 => 'RENAULT VALLEJO', 7061 => 'RENAULT PACHUCA',
@@ -222,5 +226,5 @@ class SolicitudesComprasResource extends JsonResource
 
 
 
-    
+
 }

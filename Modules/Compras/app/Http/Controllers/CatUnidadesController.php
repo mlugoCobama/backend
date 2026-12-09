@@ -18,12 +18,23 @@ use Modules\Compras\Transformers\RecargaTokaResource;
 use Modules\Compras\Transformers\VehiculosTanquesResources;
 use Modules\Macro\Models\SeguroVehiculo;
 
+/**
+ * Controlador para la administración del parque vehicular, autotanques, dispersiones de diésel Toka y pólizas de seguro.
+ */
 class CatUnidadesController extends Controller
 {
 
+    /** @var ParqueVehicularService */
     protected $pvService;
+    /** @var DispersionDiesel */
     protected $dispersionDiesel;
 
+    /**
+     * Inicializa los servicios de parque vehicular y dispersión de diésel.
+     *
+     * @param ParqueVehicularService $pvService
+     * @param DispersionDiesel $dispersionDiesel
+     */
     public function __construct(ParqueVehicularService $pvService, DispersionDiesel $dispersionDiesel)
     {
         $this->pvService = $pvService;
@@ -31,13 +42,13 @@ class CatUnidadesController extends Controller
     }
 
     /**
-     * Display a listing of the resource.
+     * Obtiene el listado completo de autotanques y vehículos ejecutando el procedimiento almacenado correspondiente.
+     *
+     * @return \Illuminate\Http\JsonResponse
      */
     public function index()
     {
-        $data = $this->dispersionDiesel->notificarDispersion('s' ,7);
-        // $data = VehiculosTanquesResources::collection(DB::select("call SistemaTickets.SP_GetDataAutotanques()"));
-        // $data =  $this->pvService->sincronizarGpsVehiculos();
+        $data = VehiculosTanquesResources::collection(DB::select("call SistemaTickets.SP_GetDataAutotanques()"));
         return response()->json(
             [
                 'status' => 'success',
@@ -56,7 +67,10 @@ class CatUnidadesController extends Controller
     }
 
     /**
-     * Store a newly created resource in storage.
+     * Registra un nuevo vehículo en el parque vehicular, asigna Toka, Tag y datos de tanque/póliza de seguro.
+     *
+     * @param Request $request
+     * @return \Illuminate\Http\JsonResponse
      */
     public function store(Request $request)
     {
@@ -120,9 +134,12 @@ class CatUnidadesController extends Controller
     }
 
     /**
-     * Show the specified resource.
+     * Consulta los vehículos y autotanques filtrados por intercompañía y tipo con permisos de visualización.
      *
-     * @param $id int numero intercompania de la empresa
+     * @param Request $request
+     * @param int|string $id Número intercompañía de la empresa
+     * @param int|string $tipo Tipo de vehículo / autotanque
+     * @return \Illuminate\Http\JsonResponse
      */
     public function show(Request $request, $id, $tipo)
     {
@@ -152,7 +169,11 @@ class CatUnidadesController extends Controller
     public function edit($id) {}
 
     /**
-     * Update the specified resource in storage.
+     * Actualiza la información de un vehículo, tanque, tarjeta Toka, Tag y póliza de seguro.
+     *
+     * @param Request $request
+     * @param int|string $id Número intercompañía de la empresa
+     * @return \Illuminate\Http\JsonResponse
      */
     public function update(Request $request, $id)
     {
@@ -213,7 +234,10 @@ class CatUnidadesController extends Controller
     }
 
     /**
-     * Remove the specified resource from storage.
+     * Desactiva lógicamente un vehículo y su tanque asociado (activo = 0).
+     *
+     * @param int|string $id ID del vehículo
+     * @return \Illuminate\Http\JsonResponse
      */
     public function destroy($id)
     {
@@ -240,6 +264,12 @@ class CatUnidadesController extends Controller
         ]);
     }
 
+    /**
+     * Obtiene los comentarios y observaciones de un vehículo.
+     *
+     * @param int|string $id ID del vehículo
+     * @return \Illuminate\Http\JsonResponse
+     */
     public function getComentarios($id)
     {
 
@@ -259,7 +289,7 @@ class CatUnidadesController extends Controller
      */
     public function getAutotanques($intercompania)
     {
-        $data = DB::select("call SistemaTickets.SP_GetAutotanquesSucursal($intercompania)");
+        $data = DB::select("call SistemaTickets.SP_GetAutotanquesSucursal(?)", [$intercompania]);
 
         return response()->json([
             "status" => "Success",
@@ -287,10 +317,16 @@ class CatUnidadesController extends Controller
     }
 
 
+    /**
+     * Obtiene el acumulado de gastos de mantenimiento y operación de una unidad.
+     *
+     * @param int|string $idVehiculo ID del vehículo
+     * @return \Illuminate\Http\JsonResponse
+     */
     public function getGastoUnidad($idVehiculo)
     {
 
-        $data = DB::select("call SistemaTickets.SP_GetGastosUnidad($idVehiculo)");
+        $data = DB::select("call SistemaTickets.SP_GetGastosUnidad(?)", [$idVehiculo]);
 
         return response()->json([
             "status" => "Success",
@@ -299,8 +335,14 @@ class CatUnidadesController extends Controller
         ]);
     }
 
+    /**
+     * Genera y descarga el archivo Excel con los gastos históricos de una unidad.
+     *
+     * @param int|string $idVehiculo ID del vehículo
+     * @return \Symfony\Component\HttpFoundation\BinaryFileResponse
+     */
     public function descargarGastosUnidad($idVehiculo){
-        $data = DB::select("call SistemaTickets.SP_GetGastosUnidad($idVehiculo)");
+        $data = DB::select("call SistemaTickets.SP_GetGastosUnidad(?)", [$idVehiculo]);
         $filename = 'Gastos_vehiculo_'.$idVehiculo.'.xlsx';
 
          return Excel::download( new GastosVehiculoExport($data), $filename,
@@ -310,6 +352,12 @@ class CatUnidadesController extends Controller
 
 
 
+    /**
+     * Importa datos y pólizas de seguro desde un archivo CSV.
+     *
+     * @param Request $request
+     * @return \Illuminate\Http\JsonResponse
+     */
     public function importarDatosSeguro(Request $request)
     {
         // Validar que se envió el archivo
@@ -323,6 +371,12 @@ class CatUnidadesController extends Controller
         return response()->json(['mensaje' => 'Importación completada'], 200);
     }
 
+    /**
+     * Actualiza masivamente datos del parque vehicular mediante un archivo CSV.
+     *
+     * @param Request $request
+     * @return \Illuminate\Http\JsonResponse
+     */
     public function actualizarDatosPV(Request $request)
     {
         $request->validate([ 'archivo_csv' => 'required|file|mimes:csv,txt' ]);
@@ -334,6 +388,14 @@ class CatUnidadesController extends Controller
         return response()->json(['mensaje' => 'Importación completada'], 200);
     }
 
+    /**
+     * Registra una observación o comentario para un vehículo.
+     *
+     * @param string $comentario
+     * @param int|string $id_vehiculo
+     * @param int|string $userId
+     * @return void
+     */
     public function saveObservacionVehiculo($comentario, $id_vehiculo, $userId)
     {
         $dataObservacion = new ObservacionVehiculo();
@@ -343,6 +405,11 @@ class CatUnidadesController extends Controller
         $dataObservacion->save();
     }
 
+    /**
+     * Obtiene la lista ordenada de observaciones registradas para un vehículo.
+     *
+     * @param int|string $id ID del vehículo
+     */
     public function getObservaciones($id)
     {
 
@@ -355,6 +422,11 @@ class CatUnidadesController extends Controller
         ]);
     }
 
+    /**
+     * Obtiene el historial de pólizas de seguro de un vehículo.
+     *
+     * @param int|string $id ID del vehículo
+     */
     public function getDatosPoliza($id)
     {
 
@@ -367,6 +439,11 @@ class CatUnidadesController extends Controller
         ]);
     }
 
+    /**
+     * Autoriza la incorporación o reactivación de una unidad vehicular.
+     *
+     * @param Request $request
+     */
     public function autorizarVehiculo(Request $request)
     {
         $data =  request()->all();
@@ -397,6 +474,11 @@ class CatUnidadesController extends Controller
     }
 
 
+    /**
+     * Obtiene el parque vehicular vinculado con tarjetas Toka para una sucursal específica.
+     *
+     * @param int|string $idSucursal ID o número intercompañía de la sucursal
+     */
     public function getParqueWithToka($idSucursal){
         $data =  $this->pvService->queryVehiculosForToka($idSucursal);
 
@@ -476,6 +558,11 @@ class CatUnidadesController extends Controller
             });
     }
 
+    /**
+     * Guarda la dispersión de combustible Toka para una exhibición específica.
+     *
+     * @param Request $request
+     */
     public function saveRecargaToka(Request $request)
     {
         DB::beginTransaction();
@@ -538,6 +625,11 @@ class CatUnidadesController extends Controller
     }
 
 
+    /**
+     * Notifica y actualiza el estatus de la dispersión de combustible completada.
+     *
+     * @param Request $request
+     */
     public function notificarDispersion(Request $request){
        DB::beginTransaction();
         try {

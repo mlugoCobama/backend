@@ -7,43 +7,61 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use App\Enums\EstatusOrdenCompra;
 use App\Enums\EstatusSolicitud;
-use App\Helpers\NotificationHelper;
 //Models
 use Modules\Compras\Models\OrdenCompra;
 use Modules\Compras\Models\DocumentosOrdenesCompra;
 use Modules\Compras\Models\SolicitudesCompra;
-use Modules\Compras\Models\CotizacionesProveedores;
-use Modules\Compras\Models\DetallesCotizacion;
-use Modules\Compras\Models\DetalleSolicitud;
-use Modules\Compras\Models\Proveedores;
 use Modules\Compras\Models\Cotizaciones;
 //Transformers
-use Modules\Compras\Transformers\DetallesCotizacionResource;
-use Modules\Compras\Transformers\DetalleSolicitudCompraResource;
 //Utilities
 use Illuminate\Support\Facades\DB;
 
-use Illuminate\Support\Facades\Notification;
 //Mailables
-// use App\Notifications\SolicitudSurtido;
-use App\Mail\SolicitudSurtido;
-use Illuminate\Support\Facades\Mail;
-use Modules\Compras\Models\DatosVehiculo;
-use Modules\Compras\Models\ProveedorContacto;
 use Modules\Compras\Services\CambioEstatusService;
 use Modules\Compras\Services\CotizacionesService;
 use Modules\Compras\Services\OrdenCompraService;
 use Modules\Compras\Transformers\OrdenCompraResource;
-use Modules\Compras\Transformers\UsersResource;
+use Illuminate\Http\JsonResponse;
 
+/**
+ * Class OrdenesComprasController
+ *
+ * Controlador para la gestión y ciclo de vida de las Órdenes de Compra (OC).
+ * Administra la generación, cambios de proveedor seleccionado, autorizaciones administrativas,
+ * autorización a pago ante Tesorería, solicitud de surtido al proveedor y descargas/preview en PDF.
+ *
+ * @package Modules\Compras\Http\Controllers
+ */
 class OrdenesComprasController extends Controller
 {
-
+    /**
+     * Servicio de dominio de órdenes de compra.
+     *
+     * @var OrdenCompraService
+     */
     protected $ordenCompraService;
+
+    /**
+     * Servicio de cotizaciones y selección de proveedores.
+     *
+     * @var CotizacionesService
+     */
     protected $cotizacionesService;
+
+    /**
+     * Servicio para la transición y sincronización de estatus.
+     *
+     * @var CambioEstatusService
+     */
     protected $statusService;
 
-    // Inyección de dependencias en el constructor
+    /**
+     * Constructor con inyección de dependencias.
+     *
+     * @param OrdenCompraService $ordenCompraService
+     * @param CotizacionesService $cotizacionesService
+     * @param CambioEstatusService $statusService
+     */
     public function __construct(
         OrdenCompraService $ordenCompraService,
         CotizacionesService $cotizacionesService,
@@ -53,12 +71,12 @@ class OrdenesComprasController extends Controller
         $this->cotizacionesService = $cotizacionesService;
         $this->statusService = $statusService;
     }
-    /** **********************************************************
+    /**
      * Genera la orden de compra en la BD
-     ************************************************************/
+     */
     public function store(Request $request)
     {
-        
+
         try {
             DB::beginTransaction();
                 $data =  $request->all();
@@ -75,11 +93,12 @@ class OrdenesComprasController extends Controller
                             $this->ordenCompraService->actualizarOrdenCompra($ocExistente, $data);
                         }
                 }else{
-                    $this->ordenCompraService->storeOrden($data);
+                    $ocExistente = $this->ordenCompraService->storeOrden($data);
                     $this->cotizacionesService->cotizacionProveedorSeleccionada($data['id_cotizacion_prov']);
                 }
-            
-                $this->statusService->actStatusSolicitudToOrden($data['id_solicitud_compra'], $data);
+
+                 $this->ordenCompraService->autorizarOrdenCompra($ocExistente->id);
+                // $this->statusService->actStatusSolicitudToOrden($data['id_solicitud_compra'], $data);
 
             DB::commit();
 
@@ -99,9 +118,9 @@ class OrdenesComprasController extends Controller
         }
     }
 
-    /** **********************************************************
+    /**
      * Recupera la orden de compra en base al id de cotización
-     ************************************************************/
+     */
     public function show($id)
     {
         $cotizacion = Cotizaciones::where('solicitudes_compra_id', $id)->first();
@@ -118,9 +137,9 @@ class OrdenesComprasController extends Controller
         return view('compras::edit');
     }
 
-    /** ************************************************************
+    /**
      * Actualiza el estatus a pagado
-     ************************************************************/
+     */
     public function update(Request $request, $id)
     {
         $idSc = $request->all();
@@ -161,9 +180,9 @@ class OrdenesComprasController extends Controller
 
     }
 
-    /** ******************************************************************
+    /**
      * Actualiza el estatus de solicitud y orden de compra a cancelado
-     ********************************************************************/
+     */
     public function destroy($id)
     {
         try {
@@ -193,6 +212,11 @@ class OrdenesComprasController extends Controller
         }
     }
 
+    /**
+     * Rechaza formalmente la orden de compra y cancela la solicitud de compra asociada.
+     *
+     * @param  Request  $request  Contiene 'id' (de solicitud) y 'razonCancelacion'.
+     */
     public function rechazarOrdenCompra(Request $request)
     {
         $data = $request->all();
@@ -239,14 +263,21 @@ class OrdenesComprasController extends Controller
         }
     }
 
+    /**
+     * Envía la orden de compra en formato PDF al correo del proveedor seleccionado.
+     *
+     * @param  int  $idOrdenCompra  ID de la orden de compra.
+     * @param  string|null  $rutaComPago  Ruta del comprobante de pago si aplica.
+     * @return void
+     */
     public function enviarCorreoSurtido($idOrdenCompra, $rutaComPago = null){
 
         $this->ordenCompraService->enviarCorreoSurtido($idOrdenCompra, $rutaComPago);
     }
 
-    /** ********************************************************************************
+    /**
      * Marca la solicitud como autorizada y envía un correo al proveedor seleccionado
-     **********************************************************************************/
+     */
     public function autorizarOrden(Request $request)
     {
         $data = $request->all();
@@ -255,15 +286,7 @@ class OrdenesComprasController extends Controller
         try {
             DB::beginTransaction();
 
-            $orden = OrdenCompra::find($idOc);
-            $this->actStatusOrdenSolicitud( $orden->id, EstatusOrdenCompra::AUTORIZADA, EstatusSolicitud::AUTORIZADA);
-
-            if($orden->modo_pago == 1){
-                $this->actStatusOrdenSolicitud( $orden->id, EstatusOrdenCompra::FACTURADO , EstatusSolicitud::FACTURADO);
-            }else{
-                $this->actStatusOrdenSolicitud($orden->id, EstatusOrdenCompra::EN_SURTIDO, EstatusSolicitud::EN_SURTIDO);
-                $this->enviarCorreoSurtido($orden->id);
-            }
+                $this->ordenCompraService->autorizarOrdenCompra($idOc);
 
             DB::commit();
 
@@ -285,10 +308,10 @@ class OrdenesComprasController extends Controller
         }
     }
 
-    /** ************************************************************************************
+    /**
      * Lee el contenido de archivos xml en el servidor y le envía los datos al frontend
      * Probablemente en desuso
-     **************************************************************************************/
+     */
     public function leerXML($id)
     {
         // Recupera las ruta del xml en el servidor
@@ -314,28 +337,20 @@ class OrdenesComprasController extends Controller
 
     }
 
+    /**
+     * Autoriza la orden de compra para pase a pago ante Tesorería/Finanzas.
+     *
+     * @param  Request  $request  Contiene 'id' de la orden de compra.
+     */
     public function autorizarOrdenPago(Request $request){
 
         $data = $request->all();
 
-        $orden = OrdenCompra::where('id', $data['id'])->first();
-        if ($orden) {
-            $orden->estatus = EstatusOrdenCompra::AUTORIZADO_A_PAGO;
-            $orden->modo_pago = $data['modo_pago'];
-            $orden->save();
-        }
+        $this->statusService->actStatusOrdenSolicitud($data['id'], EstatusOrdenCompra::SOLICITADO_PAGO, EstatusSolicitud::SOLICITADO_PAGO);
 
-        $cotizacion = Cotizaciones::where('id', $orden->cotizaciones_id)->first();
-
-        $solicitud = SolicitudesCompra::find($cotizacion->solicitudes_compra_id);
-        if ($solicitud) {
-            $solicitud->estatus = EstatusSolicitud::AUTORIZADO_A_PAGO;
-            $solicitud->save();
-            }
-
-        if($orden->modo_pago == 1){
-            $this->actStatusOrdenSolicitud( $data['id'], EstatusOrdenCompra::SOLICITADO_PAGO , EstatusSolicitud::SOLICITADO_PAGO);
-        }
+        // if($orden->modo_pago == 1){
+        //     $this->actStatusOrdenSolicitud( $data['id'], EstatusOrdenCompra::SOLICITADO_PAGO , EstatusSolicitud::SOLICITADO_PAGO);
+        // }
 
         return response()->json([
             'status' => 'success',
@@ -346,15 +361,20 @@ class OrdenesComprasController extends Controller
     }
 
 
-    /** **************************************************************
+    /**
      * Consulta para generar el formato interno de orden de compra
-     ****************************************************************/
+     */
     public function consultaDatosPDF($id)
     {
         return $this->ordenCompraService->getDataOrdenCompra($id);
 
     }
 
+    /**
+     * Descarga el archivo PDF oficial de la orden de compra.
+     *
+     * @param  int  $id  ID de la orden de compra.
+     */
     public function descargarOrdenCompra($id)
     {
         $file = $this->consultaDatosPDF($id);
@@ -366,7 +386,11 @@ class OrdenesComprasController extends Controller
             ->header('Access-Control-Expose-Headers', 'X-Filename');
     }
 
-
+    /**
+     * Genera la previsualización en el navegador (inline) del PDF de la orden de compra.
+     *
+     * @param  int  $id  ID de la orden de compra.
+     */
     public function previewOrdenCompra($id)
     {
         $file = $this->consultaDatosPDF($id);
@@ -380,6 +404,11 @@ class OrdenesComprasController extends Controller
             ->header('Access-Control-Expose-Headers', 'X-Filename');
     }
 
+    /**
+     * Solicita formalmente el surtido al proveedor, notificando por correo y avanzando a EN_SURTIDO.
+     *
+     * @param  Request  $request  Contiene 'id_orden_compra' y 'tipo'.
+     */
     public function  solicitarSurtido(Request $request){
         $data = $request->all();
         $idOrdenCompra = $data['id_orden_compra'];
@@ -401,10 +430,23 @@ class OrdenesComprasController extends Controller
         }
     }
 
+    /**
+     * Sincroniza simultáneamente el estatus de la Orden de Compra y de la Solicitud de Compra.
+     *
+     * @param  int  $idOrdenCompra  ID de la orden de compra.
+     * @param  int  $statusOrdenCompra  Nuevo estatus de orden de compra (\App\Enums\EstatusOrdenCompra).
+     * @param  int  $estatusSolicitud  Nuevo estatus de solicitud (\App\Enums\EstatusSolicitud).
+     * @return void
+     */
     public function actStatusOrdenSolicitud($idOrdenCompra, $statusOrdenCompra, $estatusSolicitud){
         $this->statusService->actStatusOrdenSolicitud($idOrdenCompra, $statusOrdenCompra, $estatusSolicitud);
     }
 
+    /**
+     * Marca la orden de compra y su solicitud vinculada como completamente finalizadas.
+     *
+     * @param  int  $idOrdenCompra  ID de la orden de compra.
+     */
     public function markAsFinalizada($idOrdenCompra){
 
         $this->actStatusOrdenSolicitud($idOrdenCompra, EstatusOrdenCompra::FINALIZADA, EstatusSolicitud::FINALIZADA);
@@ -416,6 +458,11 @@ class OrdenesComprasController extends Controller
         ]);
     }
 
+    /**
+     * Cambia el proveedor seleccionado ganador de la cotización y actualiza la orden de compra existente.
+     *
+     * @param  Request  $request  Contiene 'idSolicitudCompra' e 'idCotProv'.
+     */
     public function cambiarProveedorSeleccionado(Request $request)
     {
         try {
@@ -423,10 +470,6 @@ class OrdenesComprasController extends Controller
             $data = $request->all();
             $idSolicitudCompra = $data['idSolicitudCompra'];
             $idCotizacionProveedor = $data['idCotProv'];
-            $observaciones = $data['observaciones'];
-            $lugarEntrega = $data['entrega'];
-            $modoPago = $data['modoPago'];
-            $fechaEntrega = $data['fechaEntrega'];
 
             $cotizacion = Cotizaciones::where('solicitudes_compra_id', $idSolicitudCompra)->first();
             if ($cotizacion) {
@@ -435,7 +478,7 @@ class OrdenesComprasController extends Controller
                 $this->cotizacionesService->cotizacionProveedorSeleccionada($idCotizacionProveedor);
                 // Modificar la orden de compra que ya existía
                 $ordenCompra =  OrdenCompra::where('cotizaciones_id', $cotizacion->id)->first();
-                
+
                 if ($ordenCompra) {
                     $this->ordenCompraService->actualizarOrdenCompra($ordenCompra, $data);
                 }
@@ -446,7 +489,7 @@ class OrdenesComprasController extends Controller
                 'message' => 'El cambio se realizo correctamente',
                 'data' => []
             ]);
-            
+
         } catch (\Exception $e) {
             DB::rollback();
 

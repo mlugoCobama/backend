@@ -25,7 +25,7 @@ class PagoOrdenCompra extends Mailable
         $this->datos = $datos;
         $this->comprobantePath = storage_path('app/'.$comprobantePath);
         $this->pdfContenido = $pdfContenido;
-        
+
         switch ($datos['ordenCompra']->modo_pago) {
             case "1" :
                 case 1 :
@@ -51,6 +51,7 @@ class PagoOrdenCompra extends Mailable
             "1" => ['compras@cobama.com.mx', 'aux_compras@cobama.com.mx'],
             "2" => ['compras@cobama.com.mx', 'aux_compras@cobama.com.mx'],
             "3" => ['auditor_admon_01@cobama.com.mx'],
+            "4" => ['auditor_admon_01@cobama.com.mx'],
         ];
 
         $extension = pathinfo($this->comprobantePath, PATHINFO_EXTENSION);
@@ -81,7 +82,7 @@ class PagoOrdenCompra extends Mailable
                     }
 
         return $mail;
-         
+
         }
     }
 

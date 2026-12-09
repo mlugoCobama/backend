@@ -2,6 +2,9 @@
 
 namespace Modules\Compras\Services;
 
+use App\Enums\EstatusOrdenCompra;
+use App\Enums\EstatusSolicitud;
+use App\Helpers\NotificationHelper;
 use App\Mail\SolicitudSurtido;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -20,6 +23,19 @@ use Modules\Compras\Transformers\DetalleSolicitudCompraResource;
 use Modules\Compras\Transformers\UsersResource;
 
 class OrdenCompraService{
+
+    /**
+     * Servicio para la transición y sincronización de estatus.
+     *
+     * @var CambioEstatusService
+     */
+    protected $statusService;
+
+    public function __construct(
+        CambioEstatusService $statusService
+    ) {
+        $this->statusService = $statusService;
+    }
 
     /**
      * Genera  un folio de orden de compra
@@ -59,6 +75,8 @@ class OrdenCompraService{
         $ordenCompra->fecha_entrega = $data["fechaEntrega"];
         $ordenCompra->total_orden = $this->calcularTotalOrden($data['id_cotizacion_prov'] ?? $data['idCotProv']) ?? null;
         $ordenCompra->save();
+
+        return $ordenCompra;
     }
 
 
@@ -83,12 +101,12 @@ class OrdenCompraService{
     public function getDataOrdenCompra( $idSolicitudCompra ){
         $solicitudCompra = SolicitudesCompra::where('id', $idSolicitudCompra)->first();
         if($solicitudCompra->tipo == 2){
-            $user = UsersResource::collection(DB::connection('dashboard')->select("call SP_GetDataAutotanque($solicitudCompra->usuario_destino, $solicitudCompra->empresa )"));
+            $user = UsersResource::collection(DB::connection('dashboard')->select("call SP_GetDataAutotanque(?,?)", [$solicitudCompra->usuario_destino, $solicitudCompra->empresa ]));
         }else{
-            $user = UsersResource::collection(DB::connection('intranet')->select('call SOPORTEZM.SP_GetUsuarioId(' . $solicitudCompra->usuario_destino . ')'));
+            $user = UsersResource::collection(DB::connection('intranet')->select('call SOPORTEZM.SP_GetUsuarioId(?)', [$solicitudCompra->usuario_destino]));
         }
 
-        $userSolicita = DB::connection('intranet')->select('call SOPORTEZM.SP_GetUsuarioId(' . $solicitudCompra->usuario_solicita . ')');
+        $userSolicita = DB::connection('intranet')->select('call SOPORTEZM.SP_GetUsuarioId(?)', [$solicitudCompra->usuario_solicita]);
 
         $cotizacion = Cotizaciones::where('solicitudes_compra_id', $idSolicitudCompra)->first();
 
@@ -98,7 +116,7 @@ class OrdenCompraService{
 
         $proveedor = Proveedores::where('id', $cotizacionProveedor->proveedores_id)->with(['datosPago'])->first();
 
-        $detalleCotizacion = DetallesCotizacionResource::collection((DetallesCotizacion::with(['detalle_solicitud.unidadMedida' ])->where('cotizaciones_proveedores_proveedores_id', $cotizacionProveedor->id)->get()));
+        $detalleCotizacion = DetallesCotizacion::whereHas('detalleConfirmado')->with(['detalleConfirmado.unidadMedida'])->where('cotizaciones_proveedores_proveedores_id', $cotizacionProveedor->id)->get();
 
         $data =  [
             'ordenCompra' => $ordenCompra,
@@ -149,7 +167,7 @@ class OrdenCompraService{
         $detallesSC = DetalleSolicitudCompraResource::collection((DetalleSolicitud::with('DetalleAutotanque.DatosVehiculo')->confirmadas()->where('solicitudes_compra_id', $cotizacion->solicitudes_compra_id)->get()));
         $solicitudCompra = SolicitudesCompra::where('id',$cotizacion->solicitudes_compra_id )->first();
         $unidadDestino = $solicitudCompra->tipo == 2 ? DatosVehiculo::find($solicitudCompra->usuario_destino) : null;
-        
+
         if($detallesSC->isEmpty()){
             throw new \Exception('No se encontraron detalles');
         }
@@ -163,7 +181,7 @@ class OrdenCompraService{
                 'detalles' => $detallesSC,
                 'unidadDestino' => $unidadDestino
             ];
-        
+
         $correoProveedor = $datos['proveedor']['datos_proveedor']['correo'];
         if(!empty($proveedorSeleccionado->contacto_id)){
             $contacto = ProveedorContacto::find($proveedorSeleccionado->contacto_id);
@@ -171,7 +189,7 @@ class OrdenCompraService{
                 $correoProveedor = $contacto->correo;
             }
         }
-        
+
 
         // Notification::route('mail', $datos['proveedor']['datos_proveedor']['correo'])
         //                     ->notify(new SolicitudSurtido($datos));
@@ -201,6 +219,162 @@ class OrdenCompraService{
         return round($totalConIva, 4); // devolver con 4 decimales
     }
 
-    
+
+
+
+    public function actStatusOrdenSolicitud(int $idOrdenCompra, int $statusOrdenCompra, int $statusSolicitud, bool $esEntregaCompleta = false)
+    {
+        $orden = OrdenCompra::with(['documentos', 'cotizacion'])->find($idOrdenCompra);
+
+        if (!$orden || !$orden->cotizacion) {
+            return;
+        }
+
+        $solicitud = SolicitudesCompra::find($orden->cotizacion->solicitudes_compra_id);
+
+        if (!$solicitud) {
+            return;
+        }
+
+        // Valida si faltan facturas (true si el conteo de XML es 0)
+        $faltanFacturas = $orden->documentos()
+            ->whereNotNull('ruta_xml_factura')
+            ->where('ruta_xml_factura', '!=', '')
+            ->count() == 0;
+
+        $estatusOrdenFinal = $statusOrdenCompra;
+        $estatusSolicitudFinal = $statusSolicitud;
+
+
+        if($statusOrdenCompra === EstatusOrdenCompra::PAGADA){
+            $estatusOrdenFinal = EstatusOrdenCompra::PAGADA;
+            $estatusSolicitudFinal = EstatusSolicitud::PAGADA;
+        }else{
+
+            //
+            //
+            // 1. COMPRAS A CRÉDITO
+            // Regla: Se surte primero -> después se factura -> despues se paga -> port ultimo se carga complemento.
+            // No se puede autorizar a pago si no es una entrega completa o faltan facturas
+            // Si no es una entrega completa o faltan facturas se mantiene en surtido
+            // No se finaliza hasta que está pagada, entregada y facturada.
+            //
+            if ($orden->modo_pago == 2) {
+                if($esEntregaCompleta && !$faltanFacturas && $orden->pagado == 1){
+                    $estatusOrdenFinal = EstatusOrdenCompra::CARGA_COMPLEMENTO;
+                    $estatusSolicitudFinal = EstatusSolicitud::CARGA_COMPLEMENTO;
+
+                } elseif ($esEntregaCompleta && !$faltanFacturas) {
+                    $estatusOrdenFinal = EstatusOrdenCompra::AUTORIZADO_A_PAGO;
+                    $estatusSolicitudFinal = EstatusSolicitud::AUTORIZADO_A_PAGO;
+                } else {
+                    // Si falta algo, se mantiene en surtido o proceso pendiente
+                    $estatusOrdenFinal = EstatusOrdenCompra::EN_SURTIDO;
+                    $estatusSolicitudFinal = EstatusSolicitud::EN_SURTIDO;
+                }
+            }
+            //
+            // 2. COMPRAS DE CONTADO
+            // Regla: Se paga primero -> después se entrega -> por último se verifica factura.
+            // No se finaliza hasta que está pagada, entregada y facturada.
+            //
+            else {
+                // Esta pagada, es entrega completa y no faltan facturas
+                if ($orden->pagado == 1 && $esEntregaCompleta && !$faltanFacturas) {
+                    $estatusOrdenFinal = EstatusOrdenCompra::FINALIZADA;
+                    $estatusSolicitudFinal = EstatusSolicitud::FINALIZADA;
+
+                // No esta pagada, es entrega completa y no faltan facturas
+                } else {
+                    // Si aún no se paga, no se ha entregado o falta factura, se queda en surtido/proceso
+                    $estatusOrdenFinal = EstatusOrdenCompra::EN_SURTIDO;
+                    $estatusSolicitudFinal = EstatusSolicitud::EN_SURTIDO;
+                }
+            }
+
+
+        }
+
+        if ($statusOrdenCompra === EstatusOrdenCompra::EN_SURTIDO) {
+                $orden->surtido_solcitado = 1;
+        }
+
+        if ($statusOrdenCompra === EstatusOrdenCompra::PAGADA) {
+                $orden->pagado = 1;
+        }
+
+        // Guardar cambios en la Orden y la Solicitud
+        $orden->estatus = $estatusOrdenFinal;
+        $orden->save();
+
+        $solicitud->estatus = $estatusSolicitudFinal;
+        $solicitud->save();
+
+        $labels = EstatusSolicitud::labels();
+        $label = $labels[$estatusSolicitudFinal] ?? 'DESCONOCIDO';
+        NotificationHelper::sendNotificationEstatusChange($solicitud->id, $label);
+    }
+
+
+        public function esEntregaCompleta(int $ordenCompraId): bool
+        {
+            $orden = OrdenCompra::with('cotizacion')->find($ordenCompraId);
+
+            if (!$orden || !$orden->cotizacion) {
+                return false;
+            }
+
+            $solicitudId = $orden->cotizacion->solicitudes_compra_id;
+
+            $detalles = DetalleSolicitud::where('solicitudes_compra_id',$solicitudId)
+            ->with('almacenCompras')
+            ->confirmadas()
+            ->get();
+
+            if ($detalles->isEmpty()) {
+                return false;
+            }
+
+            return $detalles->every(function ($detalle) {
+                $existencia = optional( $detalle->almacenCompras)->existencia ?? 0;
+                return $existencia >= $detalle->cantidad;
+            });
+        }
+
+
+        public function isSolicitudAutorizada($idSolicitud): bool
+        {
+            $solicitudCompra = SolicitudesCompra::find($idSolicitud);
+
+            if (!$solicitudCompra) {
+                return false;
+            }
+
+            $autorizacionBase = $solicitudCompra->auto_gg == 1 && $solicitudCompra->auto_admin == 1;
+
+            if ($solicitudCompra->tipo == 2) {
+                return $autorizacionBase && $solicitudCompra->auto_macro == 1;
+            }
+
+            return $autorizacionBase;
+        }
+
+
+        public function autorizarOrdenCompra($idOrdenCompra){
+            $orden = OrdenCompra::find($idOrdenCompra);
+                // Evento de autorizacion
+
+            if($orden->modo_pago == 1){
+                // Si es de  contado solicitar pago
+                $this->statusService->actStatusOrdenSolicitud( $orden->id, EstatusOrdenCompra::SOLICITADO_PAGO , EstatusSolicitud::SOLICITADO_PAGO);
+            }else{
+                // Si es a credito se mueve a surtido
+                $this->statusService->actStatusOrdenSolicitud($orden->id, EstatusOrdenCompra::EN_SURTIDO, EstatusSolicitud::EN_SURTIDO);
+                $this->enviarCorreoSurtido($orden->id);
+            }
+
+        }
+
+
 
 }

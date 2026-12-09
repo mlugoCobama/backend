@@ -3,7 +3,8 @@
 namespace Modules\Compras\Services;
 
 use Carbon\Carbon;
-use Modules\Compras\Models\AlmacenCompras;
+use Illuminate\Support\Facades\DB;
+use Modules\Compras\Models\DetalleEntrega;
 use Modules\Compras\Models\EntregaTecnicos;
 use Modules\Compras\Models\MovimientosAlmacen;
 
@@ -68,18 +69,21 @@ class AlmacenService
      */
     public function actualizarExistencia($idAlmacen,  $valorEntrante, $tipo)
     {
-        $itemAlmacen = AlmacenCompras::where('id', $idAlmacen)->first();
+        $itemAlmacen = DetalleEntrega::where('id', $idAlmacen)->first();
         if ($itemAlmacen) {
-            $existencia = $itemAlmacen->existencia + ($valorEntrante * $tipo); 
+            $existencia = $itemAlmacen->existencia + ($valorEntrante * $tipo);
         } else {
             $existencia = ($valorEntrante * $tipo);
         }
-        $itemAlmacen->existencia = $existencia; 
-        $itemAlmacen->fecha_actualizacion = Carbon::now()->format('Y-m-d'); 
-        $itemAlmacen->save(); 
+        $itemAlmacen->existencia = $existencia;
+        $itemAlmacen->fecha_actualizacion = Carbon::now()->format('Y-m-d');
+        $itemAlmacen->save();
 
         return $itemAlmacen;
     }
 
+    public  function getEntradasPendientes($tipo){
+        return DB::connection('dashboard')->select('CALL SP_Entradas_Pendientes(?)', [$tipo]);
+    }
 
 }

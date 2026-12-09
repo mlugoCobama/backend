@@ -9,16 +9,20 @@ use Illuminate\Http\Response;
 use Modules\Compras\Models\CatSistemasAuto;
 use Modules\Compras\Models\CatTiposMantenimiento;
 
+/**
+ * Controlador para la consulta de catálogos de sistemas mecánicos y automotrices.
+ */
 class CatSistemasAutoController extends Controller
 {
     /**
-     * Display a listing of the resource.
+     * Obtiene el catálogo de sistemas automotrices para mantenimiento tipo 2 (Macrotaller).
+     *
      */
     public function index()
     {
 
         $data = CatSistemasAuto::where('tipo', 2)->get();
-        
+
         return response()->json([
             'satatus' => 'success',
             'message' => 'Conulta realizada correctamente',
@@ -44,7 +48,9 @@ class CatSistemasAutoController extends Controller
     }
 
     /**
-     * Show the specified resource.
+     * Obtiene los sistemas automotrices y tipos de mantenimiento asociados al tipo de solicitud indicado.
+     *
+     * @param int|string $id Tipo de solicitud / categoría de mantenimiento
      */
     public function show($id)
     {

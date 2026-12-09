@@ -2,6 +2,7 @@
 
 namespace Modules\Compras\Models;
 
+use App\Traits\Auditable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Modules\Compras\Database\Factories\EmpresasTokaFactory;
@@ -9,6 +10,7 @@ use Modules\Compras\Database\Factories\EmpresasTokaFactory;
 class EmpresasToka extends Model
 {
     use HasFactory;
+    use Auditable;
 
     /**
      * The attributes that are mass assignable.
@@ -39,5 +41,5 @@ class EmpresasToka extends Model
                     ->where('estatus', '0');
     }
 
-    
+
 }

@@ -25,10 +25,30 @@ use Modules\Compras\Transformers\AutotanqueResource;
 use Modules\Compras\Transformers\UsersResource;
 use Normalizer;
 use Symfony\Component\CssSelector\Node\FunctionNode;
+use Illuminate\Http\JsonResponse;
 
+/**
+ * Class SolicitudesMacroController
+ *
+ * Controlador para la gestión de Solicitudes de Compras Macro (Taller y Mantenimiento de Flota Vehicular).
+ * Vincula requisiciones con Órdenes de Trabajo (OT), unidades autotanque y cotizaciones precargadas de planta.
+ *
+ * @package Modules\Compras\Http\Controllers
+ */
 class SolicitudesMacroController extends Controller
 {
+    /**
+     * Servicio de gestión de cotizaciones.
+     *
+     * @var CotizacionesService
+     */
     protected $cotizacionesService;
+
+    /**
+     * Constructor con inyección del servicio de cotizaciones.
+     *
+     * @param CotizacionesService $cotizacionesService
+     */
     public function __construct(
         CotizacionesService $cotizacionesService
     ) {
@@ -36,53 +56,51 @@ class SolicitudesMacroController extends Controller
     }
 
     /**
-     * Display a listing of the resource.
+     * Consulta y filtra solicitudes de compras macro según el rol del usuario (Compras, Macro, Admin, Gasera).
+     *
+     * @param  \Illuminate\Http\Request  $request  Contiene 'intercompania', 'id', 'mes' y 'anio'.
      */
-    public function index(int $intercompania, ?int $id = null)
+    public function index(Request $request)
     {
-        $usuariosCompra = explode(',', env('USERS_MACRO_COMPRAS'));
-        $isCompras = in_array($id, $usuariosCompra );
+        $usuariosCompra = config('compras.users_macro.compras', []);
+        $isCompras = in_array($request->id, $usuariosCompra);
 
-        $usuariosMacro = explode(',', env('USERS_MACRO_MACRO'));
-        $isMacro = in_array($id, $usuariosMacro );
+        $usuariosMacro = config('compras.users_macro.macro', []);
+        $isMacro = in_array($request->id, $usuariosMacro);
 
-        $usuariosAdminz = explode(',', env('USERS_COMPRAS_ADMINZ'));
-        $isAdminz = in_array($id, $usuariosAdminz );
+        $usuariosAdminz = config('compras.users_macro.adminz', []);
+        $isAdminz = in_array($request->id, $usuariosAdminz);
 
-        $usuariosAdmin = explode(',', env('USERS_MACRO_ADMIN'));
-        $isAdmin = in_array($id, $usuariosAdmin );
+        $usuariosAdmin = config('compras.users_macro.admin', []);
+        $isAdmin = in_array($request->id, $usuariosAdmin);
 
         if( $isCompras){
-            $query = $this->getSolictudesMacro(333, 1, 1, 1,'compras',$id);
-            // DB::select("call SistemaTickets.SP_GetSolicitudesMacro()")
+            $query = $this->getSolictudesMacro($request->intercompania, 1, 1, 1,'compras',$request->id, $request->mes, $request->anio);
             $data = SolicitudesMacroResource::collection($query);
             $tipo = 'compras';
         }
 
         if($isAdminz){
-            $query = $this->getSolictudesMacro(null, 1, 1, 1,'adminz',$id);
+            $query = $this->getSolictudesMacro(null, 1, 1, 1,'adminz',$request->id, $request->mes, $request->anio);
             $data = SolicitudesMacroResource::collection($query);
             $tipo = 'compras';
         }
 
         if($isMacro){
-            $query = $this->getSolictudesMacro(null, 1, 1, 0,'macro',$id);
-            // DB::select("call SistemaTickets.SP_GetSolicitudesMacroTaller()")
+            $query = $this->getSolictudesMacro($request->intercompania, 1, 1, 0,'macro',$request->id, $request->mes, $request->anio);
             $data = SolicitudesMacroResource::collection( $query );
             $tipo = 'macro';
         }
 
         if($isAdmin){
-            $query = $this->getSolictudesMacro(null, 0, 0, 0,'admin',$id);
-            // DB::select("call SistemaTickets.SP_GetSolicitudesMacroAdmin()")
+            $query = $this->getSolictudesMacro($request->intercompania, 0, 0, 0,'admin',$request->id, $request->mes, $request->anio);
             $data = SolicitudesMacroResource::collection($query);
             $tipo = 'macro';
         }
 
         if(!$isMacro && !$isCompras && !$isAdmin && !$isAdminz)
         {
-            $query = $this->getSolictudesMacro($intercompania, 0, 0, 0,'empresa',$id);
-            // DB::select("call SistemaTickets.SP_GetSolicitudesMacroGasera($intercompania)")
+            $query = $this->getSolictudesMacro($request->intercompania, 0, 0, 0,'empresa',$request->id, $request->mes, $request->anio);
             $data = SolicitudesMacroResource::collection( $query );
             $tipo = 'gasera';
         }
@@ -96,8 +114,22 @@ class SolicitudesMacroController extends Controller
         ]);
     }
 
-    public function getSolictudesMacro($intercompania, $ga, $gg, $jt, $tipo, $id){
-        return DB::select("call SistemaTickets.SP_GetSolicitudesComprasMacro(?, ?, ?, ?, ?, ?)",[$intercompania, $ga, $gg, $jt, $tipo, $id]);
+    /**
+     * Ejecuta el procedimiento almacenado para obtener las solicitudes de Macro Taller filtradas.
+     *
+     * @param  int|null  $intercompania  ID de la empresa
+     * @param  int  $ga  Bandera de Gerencia Administrativa
+     * @param  int  $gg  Bandera de Gerencia General
+     * @param  int  $jt  Bandera de Jefe de Taller
+     * @param  string  $tipo  Rol/perfil evaluado ('compras', 'macro', 'admin', 'empresa')
+     * @param  int  $id  ID de usuario
+     * @param  int|string  $mes  Mes de consulta
+     * @param  int|string  $anio  Año de consulta
+     * @return array
+     */
+    public function getSolictudesMacro($intercompania, $ga, $gg, $jt, $tipo, $id, $mes, $anio ){
+        $mesFormateado =  sprintf("%02d", $mes);
+        return DB::select("call SistemaTickets.SP_GetSolicitudesComprasMacroMesAnio(?, ?, ?, ?, ?, ?, ?, ?)",[$intercompania, $ga, $gg, $jt, $tipo, $id, $mesFormateado, $anio ]);
     }
 
 
@@ -123,7 +155,7 @@ class SolicitudesMacroController extends Controller
 
             $solicitud = $this->storeSolicitudCompra($data);
             // $this->storeDetalleSolicitudCompra($data['detalles'], $idSolicitud, $files);
-            $this->storeDetalleSolicitudCompra($data['detalles'], $solicitud['id'], $files, (int)$solicitud['destino'] );
+            $this->storeDetalleSolicitudCompra($data['detalles'],$solicitud['id'], $files, $solicitud['destino'] );
 
 
             $this->storeOrdenTrabajo($solicitud['id'], $data, $files["file_orden"] );
@@ -165,9 +197,9 @@ class SolicitudesMacroController extends Controller
         // $data = SolicitudesMacroResource::collection(DB::select("call SistemaTickets.SP_GetSolicitudMacro($id)"));
         $solicitudCompra = SolicitudesCompra::findOrFail($id);
         if($solicitudCompra->tipo == 2){
-            $user = UsersResource::collection(DB::connection('dashboard')->select('call SistemaTickets.SP_GetDataAutotanque('.$solicitudCompra->usuario_destino.')'));
+            $user = UsersResource::collection(DB::connection('dashboard')->select('call SistemaTickets.SP_GetDataAutotanque(?)', [$solicitudCompra->usuario_destino]));
         }else{
-            $user = UsersResource::collection(DB::connection('intranet')->select('call SOPORTEZM.SP_GetUsuarioId(' . $solicitudCompra->usuario_destino . ')'));
+            $user = UsersResource::collection(DB::connection('intranet')->select('call SOPORTEZM.SP_GetUsuarioId(?)', [$solicitudCompra->usuario_destino]));
         }
 
         $data =  [
@@ -210,8 +242,14 @@ class SolicitudesMacroController extends Controller
             $solicitudCompra->auto_macro = 1;
             $hasCotizacion = Cotizaciones::where('solicitudes_compra_id', $id )->first();
             if($hasCotizacion){
-                $solicitudCompra->estatus = EstatusSolicitud::EN_COTIZACION;
-                NotificationHelper::sendNotificationEstatusChange($solicitudCompra->id, 'En cotización');
+                if($solicitudCompra->auto_macro == 1 && $solicitudCompra->auto_admin == 1 && $solicitudCompra->auto_gg == 1){
+                    $solicitudCompra->estatus = EstatusSolicitud::EN_ORDEN_COMPRA;
+                    NotificationHelper::sendNotificationEstatusChange($solicitudCompra->id, 'Generar Orden de Compra');
+                }else{
+                    $solicitudCompra->estatus = EstatusSolicitud::EN_COTIZACION;
+                    NotificationHelper::sendNotificationEstatusChange($solicitudCompra->id, 'En cotización');
+                }
+
             }else{
                 $solicitudCompra->estatus = EstatusSolicitud::SOLICITADO;
                 NotificationHelper::sendNotificationEstatusChange($solicitudCompra->id, 'Solicitado');
@@ -245,8 +283,8 @@ class SolicitudesMacroController extends Controller
     {
     // Ejemplo: $codigoEntidad = 'GGA'
 
-        $interExcepciones = explode(',', env('INTER_EXECPCIONES'));
-        $isExcepcion = in_array($codigoEntidad, $interExcepciones );
+        $interExcepciones = config('compras.excepciones.intercompania', []);
+        $isExcepcion = in_array($codigoEntidad, $interExcepciones);
 
         if($isExcepcion){
             $codigoEntidad = substr($codigoEntidad, 0, 3);
@@ -281,8 +319,8 @@ class SolicitudesMacroController extends Controller
    */
     private function storeSolicitudCompra($data)
     {
-        $catNoAutoMacro = explode(',', env('EXCEPCIONES_MACRO'));
-        $noAutoMacro = in_array($data["empresa"], $catNoAutoMacro );
+        $catNoAutoMacro = config('compras.excepciones.macro', []);
+        $noAutoMacro = in_array($data["empresa"], $catNoAutoMacro);
 
         $dataSolicitud = new SolicitudesCompra();
         $dataSolicitud->folio = $this->generarFolioMc($data["empresa"]);
@@ -346,6 +384,12 @@ class SolicitudesMacroController extends Controller
         return $dataCotizacion->id;
     }
 
+    /**
+     * Vincula la cotización precargada con el proveedor oficial de planta gasera.
+     *
+     * @param  int  $idCotizacion  ID de la cotización creada.
+     * @return int  ID de la relación cotización-proveedor.
+     */
     public function storeCotizacionProveedor($idCotizacion){
         $proveedor = Proveedores::where('nombre', 'Proveedor Planta Gasera')->first();
 
@@ -358,6 +402,13 @@ class SolicitudesMacroController extends Controller
          return $datacotProv->id;
     }
 
+    /**
+     * Almacena físicamente el archivo PDF de cotización de planta.
+     *
+     * @param  int  $cotizacionProveedorId  ID del registro cotización-proveedor.
+     * @param  \Illuminate\Http\UploadedFile  $file  Archivo de cotización subido.
+     * @return void
+     */
     public function storeFile($cotizacionProveedorId, $file){
         $cotizacionProveedor = CotizacionesProveedores::find($cotizacionProveedorId);
 
@@ -429,20 +480,23 @@ class SolicitudesMacroController extends Controller
      *
      * @param int $id ID de la orden de compra.
      * @param string $file Nombre del archivo que se desea recuperar.
-     * @return \Illuminate\Http\Response Archivo solicitado como respuesta HTTP con cabecera Content-Type.
      */
     public function getFile($id, $file)
     {
-        $path = storage_path("app/ordenesTrabajo/$id/$file");
+        $fileName = basename($file);
+        $path = storage_path("app/ordenesTrabajo/{$id}/{$fileName}");
         if (!File::exists($path)) {
             abort(404);
         }
-        $fileContent = File::get($path);
-        $type = File::mimeType($path);
-        return response($fileContent, 200)->header("Content-Type", $type);
+        return response()->file($path);
     }
 
 
+    /**
+     * Actualiza una solicitud macro existente, sus partidas y archivos adjuntos de referencia.
+     *
+     * @param  $request  Petición multipart con payload JSON en 'data' y archivos.
+     */
     public function actualizarSolicitudCompra(Request $request){
         // $data = $request->all();
         $data = json_decode($request->input('data'), true);
@@ -471,7 +525,7 @@ class SolicitudesMacroController extends Controller
 
     }
 
-        /**
+/**
  * Actualiza una solicitud de compra existente
  */
 private function updateSolicitudCompra($data, $idSolicitud)

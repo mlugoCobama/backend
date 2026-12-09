@@ -2,9 +2,7 @@
 
 namespace Modules\Compras\Http\Controllers;
 
-use App\Enums\EstatusOrdenCompra;
 use App\Http\Controllers\Controller;
-use App\Enums\EstatusSolicitud;
 use Illuminate\Http\Request;
 use App\Models\LogEventos;
 
@@ -13,128 +11,147 @@ use Modules\Compras\Models\SolicitudesCompra;
 use Modules\Compras\Models\DetalleSolicitud;
 use Modules\Compras\Models\Cotizaciones;
 use Modules\Compras\Models\CotizacionesProveedores;
-use Modules\Compras\Models\DetallesCotizacion;
-use Modules\Compras\Models\Proveedores;
-use Modules\Compras\Models\OrdenCompra;
 
 //Transformers
 use Modules\Compras\Transformers\DetalleSolicitudCompraResource;
 use Modules\Compras\Transformers\SolicitudesComprasResource;
-use Modules\Compras\Transformers\EmailAutorizarSolicitudResource;
 use Modules\Compras\Transformers\SeguimientoResource;
 
 //Utilities
-use Illuminate\Support\Facades\Notification;
+
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Mail;
+
 use App\Helpers\NotificationHelper;
 
 // Mailiables
-use App\Mail\SolicitudCotizacion;
-use App\Notifications\SolicitudCotizacionNotification;
-use Modules\Compras\Notifications\AutorizacionEmail;
-use Modules\Compras\Transformers\EmailAutorizarSolicitud;
-// Jobs
-use App\Jobs\EnviarCorreoSolicitudCotizacion;
-use App\Notifications\CambioEstatusSolicitudCompra;
-use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
+
 //Request validation
 use Modules\Compras\Http\Requests\StoreSolicitudCompraRequest;
 use Modules\Compras\Http\Requests\SendSolicitudCotizacionRequest;
-use Modules\Compras\Models\DatosVehiculo;
-use Modules\Compras\Models\ProveedorContacto;
 use Modules\Compras\Services\ComprasGeneralesService;
 use Modules\Compras\Services\CotizacionesService;
-use Normalizer;
+use Illuminate\Http\JsonResponse;
+use Modules\Compras\Services\OrdenCompraService;
 
+/**
+ * Class SolicitudesCompraController
+ *
+ * Controlador principal para la gestión de Solicitudes y Requisiciones de Compras Generales.
+ * Administra el ciclo de creación, actualización multipart, autorización por correo,
+ * envío de invitaciones a cotizar, cancelaciones y trazabilidad de eventos.
+ *
+ * @package Modules\Compras\Http\Controllers
+ */
 class SolicitudesCompraController extends Controller
 {
+    /**
+     * Servicio para la gestión y reglas de compras generales.
+     *
+     * @var ComprasGeneralesService
+     */
     protected $compGneralesService;
+
+    /**
+     * Servicio para la gestión de cotizaciones y proveedores.
+     *
+     * @var CotizacionesService
+     */
     protected $cotizacionesService;
+
+    /**
+     * Servicio para la gestión de ordenes de compras
+     *
+     * @var OrdenCompraService
+     */
+    protected $ordenCompraService;
+
+    /**
+     * Constructor del controlador con inyección de servicios.
+     *
+     * @param CotizacionesService $cotizacionesService
+     * @param ComprasGeneralesService $compGneralesService
+     */
     public function __construct(
         CotizacionesService $cotizacionesService,
-        ComprasGeneralesService $compGneralesService
+        ComprasGeneralesService $compGneralesService,
+        OrdenCompraService $ordenCompraService
     ) {
         $this->cotizacionesService = $cotizacionesService;
         $this->compGneralesService = $compGneralesService;
+        $this->ordenCompraService = $ordenCompraService;
     }
-    /** ************************************************************
-     * Recupera todos los registros de la base de datos
-     **************************************************************/
-    public function index(int $intercompania, ?int $id = null)
+
+    /**
+     * Recupera y pagina el listado de solicitudes de compra según el rol del usuario autenticado.
+     * Evalúa los permisos de RT, Compras, Admin, ComprasAutos, TG o Empresa solicitante.
+     *
+     * @param  \Illuminate\Http\Request  $request  Contiene 'intercompania', 'id' (usuario), 'anio' y 'mes'.
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function index(Request $request)
     {
-        $usuariosCompra = explode(',', env('USERS_COMPRAS_COMPRAS'));
-        $isCompras = in_array($id, $usuariosCompra );
 
-        $usuariosAdmin = explode(',', env('USERS_COMPRAS_ADMIN'));
-        $isAdmin = in_array($id, $usuariosAdmin );
+        $usuariosCompra = config('compras.users.compras', []);
+        $isCompras = in_array($request->id, $usuariosCompra);
 
-        $usuariosAdminz = explode(',', env('USERS_COMPRAS_ADMINZ'));
-        $isAdminz = in_array($id, $usuariosAdminz );
+        $usuariosAdmin = config('compras.users.admin', []);
+        $isAdmin = in_array($request->id, $usuariosAdmin);
 
-        $usuariosRT = explode(',', env('USERS_COMPRAS_RT'));
-        $isRT = in_array($id, $usuariosRT );
+        $usuariosAdminz = config('compras.users.adminz', []);
+        $isAdminz = in_array($request->id, $usuariosAdminz);
 
-        $usuariosComprasAutos = explode(',', env('USERS_COMPRAS_AUTOS'));
-        $isComprasAutos = in_array($id, $usuariosComprasAutos );
+        $usuariosRT = config('compras.users.rt', []);
+        $isRT = in_array($request->id, $usuariosRT);
 
-        $usuariosTG = explode(',', env('USERS_COMPRAS_TG'));
-        $isTG = in_array($id, $usuariosTG );
+        $usuariosComprasAutos = config('compras.users.autos', []);
+        $isComprasAutos = in_array($request->id, $usuariosComprasAutos);
 
-        $usuariosAutosExcepcion = explode(',', env('EXCEPCIONES_AUTOS'));
-        $isExepcion = in_array($id, $usuariosAutosExcepcion);
+        $usuariosTG = config('compras.users.tg', []);
+        $isTG = in_array($request->id, $usuariosTG);
+
+        $usuariosAutosExcepcion = config('compras.excepciones.autos', []);
+        $isExepcion = in_array($request->id, $usuariosAutosExcepcion);
 
         if($isRT){
-            if(!in_array($id, [2395])){
-                $query = $this->getSolicitudesCompras(null,0,0,3,$id,'rt');
+            if(!in_array($request->id, [2395])){
+                $query = $this->compGneralesService->getSolicitudesCompras($request->intercompania,0,0,3,$request->id,'rt', $request->anio, $request->mes);
             }else{
-                $query = $this->getSolicitudesCompras(null,0,0,3,null,'rt');
+                $query = $this->compGneralesService->getSolicitudesCompras($request->intercompania,0,0,3,null,'rt', $request->anio, $request->mes);
             }
-            $data = SolicitudesComprasResource::collection( $query );
             $tipo = 'RT';
         }
 
         if($isCompras){
-            $query = $this->getSolicitudesCompras($intercompania , 1, 1, 1, $id, 'compras');
-            $data = SolicitudesComprasResource::collection( $query );
+            $query = $this->compGneralesService->getSolicitudesCompras($request->intercompania, 1, 1, 1, $request->id, 'compras', $request->anio, $request->mes);
             $tipo = 'compras';
         }
 
         if($isComprasAutos){
-            $query = $this->getSolicitudesCompras(null , 1, 1, 4, null, 'comprasAutos');
-            $data = SolicitudesComprasResource::collection( $query );
+            $query = $this->compGneralesService->getSolicitudesCompras($request->intercompania, 1, 1, 4, null, 'comprasAutos', $request->anio, $request->mes);
             $tipo = 'compras';
         }
 
         if($isAdmin){
-            $query = $this->getSolicitudesCompras(null , 0, 0, null, null, 'admin');
-            $data = SolicitudesComprasResource::collection($query);
+            $query = $this->compGneralesService->getSolicitudesCompras($request->intercompania, 0, 0, null, null, 'admin', $request->anio, $request->mes);
             $tipo = 'compras';
         }
 
         if($isAdminz){
-            $query = $this->getSolicitudesCompras(null , 1, 1, null, null, 'adminz');
-            $data = SolicitudesComprasResource::collection($query);
+            $query = $this->compGneralesService->getSolicitudesCompras($request->intercompania, 1, 1, null, null, 'adminz', $request->anio, $request->mes);
             $tipo = 'compras';
         }
 
         if($isTG){
-            $query = $this->getSolicitudesCompras(null, 0, 0, 1, 394, 'empresa');
-            $data = SolicitudesComprasResource::collection( $query);
+            $query = $this->compGneralesService->getSolicitudesCompras($request->intercompania, 0, 0, 1, 394, 'empresa', $request->anio, $request->mes);
             $tipo = 'empresa';
         }
 
         if(!$isRT && !$isCompras && !$isAdmin  && !$isTG && !$isAdminz && !$isComprasAutos){
             if(!$isExepcion){
-                $query = $this->getSolicitudesCompras($intercompania , 0, 0, null, null, 'empresa');
+                $query = $this->compGneralesService->getSolicitudesCompras($request->intercompania , 0, 0, null, null, 'empresa', $request->anio, $request->mes);
             }else{
-               $query = $this->getSolicitudesCompras($intercompania , 0, 0, null, $id, 'empresa');
+               $query = $this->compGneralesService->getSolicitudesCompras($request->intercompania , 0, 0, null, $request->id, 'empresa', $request->anio, $request->mes);
             }
-
-            $data = SolicitudesComprasResource::collection(
-                $query
-            );
             $tipo = 'empresa';
         }
 
@@ -142,14 +159,14 @@ class SolicitudesCompraController extends Controller
             'tipo' => $tipo,
             'status' => 'success',
             'message' => 'Consulta generada correctamente',
-            'data' => $data
+            'data' => SolicitudesComprasResource::collection($query)
         ]);
     }
 
-    /** *************************************************************************************
+    /**
      * Genera un el registro de la solicitud de compra junto con sus detalles
      * Valida y coordina el funcionamiento de storeSolicitudCOmpra y storeDetallesSolicitud
-     ***************************************************************************************/
+     */
     public function store(StoreSolicitudCompraRequest $request)
     {
         $data =  $request->validated()['data'];
@@ -158,8 +175,8 @@ class SolicitudesCompraController extends Controller
         try {
             DB::beginTransaction();
 
-            $solicitud = $this->storeSolicitudCompra($data);
-            $this->storeDetalleSolicitudCompra($data['detalles'], $solicitud['id'], $files, (int)$solicitud['destino'] );
+            $solicitud = $this->compGneralesService->storeSolicitudCompra($data);
+            $this->compGneralesService->storeDetalleSolicitudCompra($data['detalles'], $solicitud['id'], $files, (int)$solicitud['destino'] );
             //TODO MODIFICAR ESTO PARA QUE SE ENVIÉ EL CORREO
             //$correos = $this->getGerente($data['empresa']);
             //?$this->sendSolicitudAutorizacion($solicitud['id'], $correos);
@@ -182,9 +199,9 @@ class SolicitudesCompraController extends Controller
     }
 
 
-    /** *******************************************************************
+    /**
      * Recupera los detalles de la solicitud
-     *********************************************************************/
+     **/
     public function show($id)
     {
         return DetalleSolicitudCompraResource::collection((DetalleSolicitud::where('solicitudes_compra_id', $id)->with('unidadMedida')->get()));
@@ -197,13 +214,38 @@ class SolicitudesCompraController extends Controller
      */
     public function update(Request $request, $id)
     {
-        $solicitud = SolicitudesCompra::find($id);
-        $campo = $request->campo;
-        $valor = $request->value;
-        $solicitud->$campo = $valor;
-        $solicitud->save();
+        $allowedFields = ['auto_admin', 'auto_gg', 'auto_macro', 'estatus', 'observaciones', 'motivo_revision'];
+        $campo = $request->input('campo');
 
-        $this->validarCotizacion($id);
+        if (!in_array($campo, $allowedFields, true)) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Campo no permitido para actualización directa',
+                'data'    => []
+            ], 422);
+        }
+
+        $solicitud = SolicitudesCompra::with('Cotizaciones.ordenCompra')->find($id);
+        if (!$solicitud) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'La solicitud no existe',
+                'data'    => []
+            ], 404);
+        }
+
+        $solicitud->$campo = $request->input('value');
+        $solicitud->save();
+        //
+
+        $isAutorizada = $this->ordenCompraService->isSolicitudAutorizada($id);
+
+        // $ordenCompraId = $solicitud->cotizaciones?->ordenCompra?->id;
+
+        if($isAutorizada){
+            $this->cotizacionesService->validarCotizacion($id);
+            // $this->ordenCompraService->autorizarOrdenCompra($ordenCompraId);
+        }
 
         return response()->json([
             'status' => 'success',
@@ -212,26 +254,11 @@ class SolicitudesCompraController extends Controller
         ]);
     }
 
-    /** ************************************************************
+    /**
      * Actualiza el estatus a cancelado
-     **************************************************************/
+     */
     public function destroy($id)
     {
-
-        $solicitudCompra = SolicitudesCompra::find($id);
-
-        if (!$solicitudCompra) {
-            return response()->json([
-                'status' => 'error',
-                'message' => 'El registro que intentas actualizar no existe',
-                'data' => []
-            ]);
-        }
-
-        $solicitudCompra->update([
-            'estatus' => EstatusSolicitud::CANCELADA
-        ]);
-
         return response()->json([
             'status' => 'success',
             'message' => 'Se ha eliminado correctamente',
@@ -240,35 +267,17 @@ class SolicitudesCompraController extends Controller
     }
 
 
+    /**
+     * Cancela formalmente una solicitud de compra, registrando el motivo y notificando.
+     *
+     * @param  \Illuminate\Http\Request  $request  Contiene 'idSolicitud' y 'motivo'.
+     * @return \Illuminate\Http\JsonResponse
+     */
     public function cancelarSolicitud(Request $request)
     {
         $data = $request->all();
 
-        $solicitudCompra = SolicitudesCompra::find($data['id'] ?? $data[0]);
-
-        if (!$solicitudCompra) {
-            return response()->json([
-                'status' => 'error',
-                'message' => 'El registro que intentas actualizar no existe',
-                'data' => []
-            ]);
-        }
-
-        $solicitudCompra->estatus = EstatusSolicitud::CANCELADA;
-        $solicitudCompra->razon_cancelacion = $data['razonCancelacion'] ?? null;
-        $solicitudCompra->save();
-
-        $cotizacion = Cotizaciones::where('solicitudes_compra_id', $solicitudCompra->id)->first();
-        if($cotizacion){
-            $ordenCompra = OrdenCompra::where('cotizaciones_id', $cotizacion->id)->first();
-            if($ordenCompra){
-                $ordenCompra->estatus = EstatusOrdenCompra::CANCELADA;
-                $ordenCompra->razon_cancelacion = $data['razonCancelacion'] ?? null;
-                $ordenCompra->save();
-            }
-        }
-
-        NotificationHelper::sendNotificationEstatusChange($solicitudCompra->id, 'Cancelada: Razón - '. $solicitudCompra->razon_cancelacion);
+        $this->compGneralesService->cancelarSolicitud($data);
 
         return response()->json([
             'status' => 'success',
@@ -277,32 +286,10 @@ class SolicitudesCompraController extends Controller
         ]);
     }
 
-    /** ***********************************************************
-     * Genera un nuevo folio consecutivo en base al ultimo folio
-     *************************************************************/
-    public function generarFolioSc($tipo)
-    {
-        // $tipo = strval(1);
-        $sufijos = ['1' => "SC-",'3' => "SC-TI-", '4' => "SC-A-"];
 
-        $ultimaOrden = SolicitudesCompra::active()
-        ->where('tipo', $tipo)
-        ->where('folio', 'LIKE', '%' . $sufijos[$tipo] . '%')
-        ->orderBy('id', 'desc')
-        // ->active()
-        ->first('folio');
-        if ($ultimaOrden) {
-            $ultimoFolio = $ultimaOrden->folio;
-            $numero = intval(substr($ultimoFolio, strlen($sufijos[$tipo]))) + 1;
-        } else {
-            $numero = 1;
-        }
-        $nuevoFolio = $sufijos[$tipo] . str_pad($numero, 5, '0', STR_PAD_LEFT);
-        return  $nuevoFolio;
-    }
-    /** *******************************************************************
+    /**
      * Recupera las solicitud de compra por id
-     *********************************************************************/
+     */
     public function getSolicitud($id)
     {
         $data = new SolicitudesComprasResource(SolicitudesCompra::findOrFail($id));
@@ -314,155 +301,23 @@ class SolicitudesCompraController extends Controller
         ]);
     }
 
-    /** ************************************************************
-     * Recupera todos los registros de la base de datos
-     * Con paginacion (30 registros por pagina)
-     ***************************************************************/
-    public function index1(Request $request)
-    {
 
-        $perPage = $request->input('perPage', 30);
-
-        $solicitudes = (SolicitudesCompra::active()
-            ->paginate($perPage));
-        return response()->json([
-            'data' => $solicitudes->items(),
-            'pagination' => [
-                'current_page' => $solicitudes->currentPage(),
-                'last_page' => $solicitudes->lastPage(),
-                'per_page' => $solicitudes->perPage(),
-                'total' => $solicitudes->total(),
-            ]
-        ]);
-    }
-
-    /** ********************************************************************
-     *Primero genero una solicitud de compra
-     *Después almaceno los detalles de la solicitud
-     **********************************************************************/
-    private function storeSolicitudCompra($data)
-    {
-
-        $usuariosRT = explode(',', env('USERS_COMPRAS_RT'));
-        $isInfra = in_array($data["usuario_solicita"], $usuariosRT );
-
-        $usuariosSopGas = explode(',', env('USERS_SOP_GAS'));
-        $isSopGas = in_array($data["usuario_solicita"], $usuariosSopGas );
-
-        $usuariosComprasAutos = explode(',', env('USERS_COMPRAS_AUTOS'));
-        $isComprasAutos = in_array( $data["usuario_solicita"], $usuariosComprasAutos );
-
-        $isAutos = $data["isAgencia"];
-        $tipoSolicitud = match (true) { $isInfra => 3, $isAutos => 4, $isComprasAutos => 4,  default => 1};
-
-        $dataSolicitud = new SolicitudesCompra();
-        $dataSolicitud->folio = $this->generarFolioSc($tipoSolicitud);
-        $dataSolicitud->usuario_solicita = $data["usuario_solicita"];
-        $dataSolicitud->empresa = $data["empresa"];
-        $dataSolicitud->usuario_destino = $data["usuario_destino"];
-        $dataSolicitud->motivo = $data["motivo"];
-        $dataSolicitud->fecha = date('Y-m-d H:i:s') ?? now();
-        $dataSolicitud->c_c = $data["c_c"];
-        $dataSolicitud->requiere_anticipo =  ($data["requiere_anticipo"] === "true") ? 1 : 0 ;
-        $dataSolicitud->tipo = $tipoSolicitud;
-
-        if($isInfra){
-           $dataSolicitud->auto_admin =  $isSopGas  ? 0 : 1;
-           $dataSolicitud->auto_gg = $isSopGas  ? 0 : 1;
-           $dataSolicitud->auto_macro = 1;
-           $dataSolicitud->estatus = $isSopGas ? 1 : 2;
-           $dataSolicitud->com_cat_sistemas_auto_id = $data["sistema"];
-           $dataSolicitud->com_cat_tipos_mantenimiento_id = $data["tipoMantenimiento"];
-        }
-
-        $dataSolicitud->save();
-        return [
-            'id' => $dataSolicitud->id,
-            'destino' => $data["usuario_destino"]
-            ];
-    }
-
-    /** ***************************************************************************
-     * Amacena los detalles de la solicitud
-     *****************************************************************************/
-    private function storeDetalleSolicitudCompra($detalles, $idSolicitud, $files, $destino)
-    {
-        foreach ($detalles as $index => $detalle) {
-            $detalleSolicitud = new DetalleSolicitud();
-            $detalleSolicitud->cantidad = $detalle["cantidad"];
-            $detalleSolicitud->descripcion = $this->sanitizeMeasurementText($detalle["descripcion"]);
-            $detalleSolicitud->observaciones = $this->sanitizeMeasurementText($detalle["observaciones"]);
-            $detalleSolicitud->cat_unidades_medida_id = $detalle["cat_unidades_medida_id"];
-            $detalleSolicitud->recuperable = $detalle["recuperar_costo"];
-
-            // Maneja el archivo de imagen
-            $fileKey = "img_referencia_" . $index;
-            if (isset($files[$fileKey]) && $files[$fileKey]->isValid()) {
-                if (in_array($files[$fileKey]->extension(), ['jpg','jpeg','png'])) {
-                    $path = $files[$fileKey]->store('referencias', 'public');
-                    $detalleSolicitud->img_referencia = $path;
-                }else {
-                    throw new \Exception("El archivo debe ser una imagen JPG o PNG");
-                }
-            }
-
-
-
-            $detalleSolicitud->solicitudes_compra_id = $idSolicitud;
-            $detalleSolicitud->save();
-        }
-    }
-
-
-    /** ******************************************************************
+    /**
      * Envía la solicitud de cotización a los proveedores y almacena la
      * relación en la BD
-     ********************************************************************/
+     */
     public function enviarSolicitudCotizacion(SendSolicitudCotizacionRequest $request)
     {
         $data = $request->validated();
         try {
             DB::beginTransaction();
-            // Obtener los proveedores completos desde la base de datos
-            $items = collect($data['proveedores']);
-            $idSolicitudC = $data['solicitudes_compra_id'];
-            $proveedoresIds = $items->pluck('proveedor_id')->unique();
-
-            $proveedores = Proveedores::whereIn('id', $proveedoresIds)
-            ->with('contactos')
-            ->get()
-            ->keyBy('id');
-            // Verificar que todos los proveedores tengan correo asignado
-            if ($error = $this->cotizacionesService->validateProveedoresConCorreo($proveedores)) {
-                return $this->errorResponse($error);
-            }
-
-            if ($error = $this->cotizacionesService->validateContactosConCorreo($items, $proveedores)) {
-                return $this->errorResponse($error);
-            }
-
-            $cotizacion = Cotizaciones::where('solicitudes_compra_id', $data['solicitudes_compra_id'])->first();
-            if($cotizacion){
-                $idCotizacion = $cotizacion->id;
-            }else{
-                $idCotizacion = $this->cotizacionesService->storeCotizacion($data);
-                $solicitud = SolicitudesCompra::find($idSolicitudC);
-                $solicitud->estatus = EstatusSolicitud::EN_COTIZACION;
-                $solicitud->save();
-            }
-            $this->cotizacionesService->storeCotizacionProveedores($items, $idCotizacion);
-            //Queue para despachar el correo EnviarCorreoSolicitudCotizacion::dispatch($data)
-            $this->cotizacionesService->enviaCorreoProveedores($items, $data);
+               $resultado = $this->cotizacionesService->enviarSolicitudCotizacion($data);
             DB::commit();
-            NotificationHelper::sendNotificationEstatusChange($idSolicitudC, 'En Cotización');
+            NotificationHelper::sendNotificationEstatusChange( $resultado['solicitud_id'], 'En Cotización');
             return response()->json([
                 'status' => 'success',
                 'message' => 'Correos enviados correctamente',
-                'data' => [
-                    'cotizacion_id' => $idCotizacion,
-                    'proveedores_count' => $proveedores->count(),
-                    'solicitud_id' => $idSolicitudC
-                ]
+                'data' =>  $resultado
             ]);
         } catch (\Exception $e) {
             DB::rollback();
@@ -492,63 +347,22 @@ class SolicitudesCompraController extends Controller
         return view('compras::confirmacion');
     }
 
+
     /**
-     * Verifica si ya esta autorizado por gerencias
-     * y actualiza el estatus a siguiente
+     * Reenvía la invitación de cotización por correo electrónico a un proveedor.
+     *
+     * @param  \Illuminate\Http\Request  $request  Contiene 'id' de la cotización del proveedor.
      */
-    public function validarAutorizacion($id)
-    {
-        $solicitud = SolicitudesCompra::findOrFail($id);
-        if ($solicitud->auto_admin === 1 && $solicitud->auto_gg === 1 && $solicitud->tipo === 1) {
-            $solicitud->estatus = EstatusSolicitud::SOLICITADO;
-            NotificationHelper::sendNotificationEstatusChange($solicitud->id, 'Solicitado');
-            $solicitud->save();
-        }
-
-        if ($solicitud->auto_admin === 1 && $solicitud->auto_gg
-            && $solicitud->auto_macro === 1 && $solicitud->tipo === 2) {
-            $solicitud->estatus = EstatusSolicitud::SOLICITADO;
-            NotificationHelper::sendNotificationEstatusChange($solicitud->id, 'Solicitado');
-            $solicitud->save();
-        }
-    }
-
-    public function validarCotizacion($id)
-    {
-        $cotizacion = Cotizaciones::where('solicitudes_compra_id', $id)->first();
-
-        if(!empty($cotizacion)){
-            $cotizacionesDisponibles = CotizacionesProveedores::where('cotizaciones_id', $cotizacion->id)->get();
-            $solicitud = SolicitudesCompra::findOrFail($id);
-            if ($solicitud->auto_admin === 1 && $solicitud->auto_gg === 1 ) {
-            $solicitud->estatus = EstatusSolicitud::EN_COTIZACION;
-            $solicitud->save();
-            }
-
-            if (!empty($cotizacionesDisponibles)) {
-                foreach ($cotizacionesDisponibles as $cotizacion) {
-                    $modelo = CotizacionesProveedores::find($cotizacion->id);
-                    if ($modelo && $modelo->ruta !== null) {
-                        $modelo->autorizado = 1;
-                        $modelo->save();
-                    }
-                }
-            }
-        }
-    }
-
     public function reenviarCorreo(Request $request){
         $data = $request->all();
-        $cotizacionProveedor = CotizacionesProveedores::
-        // with(['proveedor', 'contacto'])
-        find($data['id']);
+        $cotizacionProveedor = CotizacionesProveedores::find($data['id']);
 
         $proveedores = collect([[
             'proveedor_id' => $cotizacionProveedor->proveedores_id,
             'contacto_id'  => $cotizacionProveedor->contacto_id
         ]]);
 
-        $this->cotizacionesService->enviaCorreoProveedores( $proveedores, $data);
+        $this->cotizacionesService->enviaCorreoProveedores($proveedores, $data);
         return response()->json([
             'data' => [],
             'status' => 'success',
@@ -557,87 +371,9 @@ class SolicitudesCompraController extends Controller
     }
 
     /**
-     * Genera los detalles de cotización y les asigna un cero por defecto
-     */
-    public function storeDetallesCotizacion($data, $idsCotProv)
-    {
-        foreach ($data['detalles'] as $detalle) {
-            foreach ($idsCotProv as $idDataCotProv) {
-                $detalleCotizacion = new DetallesCotizacion();
-                $detalleCotizacion->detalle_solicitud_id = $detalle['id'];
-                $detalleCotizacion->cotizaciones_proveedores_proveedores_id = $idDataCotProv;
-                //$detalleCotizacion->precio_unitario = $detalle['precio_unitario'] ?? 0;
-                $detalleCotizacion->save();
-            }
-        }
-    }
-
-
-    /**
-     * Envía el correo de solicitud de autorización
-     * agrega los parámetros para la url del botón 'Autorizo'
-     */
-    public function sendSolicitudAutorizacion($id, $correos)
-    {
-        $data = (new EmailAutorizarSolicitudResource(SolicitudesCompra::findOrFail($id)))->resolve();
-        $data['autoNecesarias'] = $correos['autoNecesarias'];
-        foreach ($correos['data'] as $correo) {
-            $email = $correo['name'];
-            $data['campo'] = $correo['campo'];
-            Notification::route('mail', $email)
-                ->notify(new AutorizacionEmail($data));
-        }
-    }
-
-    /**
-     * Recupera los datos de los gerente de las empresas en base a
-     * su numero de intercompania
-     */
-    private function getGerente($intercompania)
-    {
-        $interAgencias = array_flip([7064, 7063, 7062, 7061]);
-        $isRenault = isset($interAgencias[$intercompania]);
-        if ($isRenault) {
-            $intercompania = 7064;
-        }
-        $data = DB::connection('intranet')->select('call SOPORTEZM.SP_GetGereneciaEmpresas(' . $intercompania . ')');
-        $subCadena = 'gerencia';
-        $autoNecesarias  = count($data);
-        if ($autoNecesarias > 0) {
-            foreach ($data as $dato) {
-                $isGerente = strpos($dato->name, $subCadena);
-                if ($isGerente !== false) {
-                    $dato->isGerente = true;
-                    $dato->campo = 'gg';
-                } else {
-                    $dato->isGerente = $isGerente;
-                    $dato->campo = 'admin';
-                }
-            }
-            return [
-                'data' =>  $data,
-                'autoNecesarias' => $autoNecesarias
-            ];
-        }
-    }
-
-    /**
-     * Recupera las solicitudes de compra con el folio y total de la orden de compra
+     * Recupera la línea de tiempo de eventos y cambios de estatus de una solicitud de compra.
      *
-     * @param mixed $intercompania Numero de intercompania de la empresa
-     * @param mixed $autoga Autorizacion de gerencia administrativa (0 o 1)
-     * @param mixed $autogg Autorizacion de gerencia (0 o 1)
-     * @param mixed $tipoSolicitud tipo de solicitud (1= compras, 2 = rt, null = ambas)
-     * @param mixed $idUserObjetivo usuario objetivo (null = no aplica el filtro)
-     */
-    public function getSolicitudesCompras($intercompania, $autoga, $autogg, $tipoSolicitud, $idUserObjetivo, $tipoUsuario){
-        return DB::select('CALL SP_GetSolicitudesCompras(?, ?, ?, ?, ?, ?)', [ $intercompania , $autoga, $autogg, $tipoSolicitud, $idUserObjetivo, $tipoUsuario]);
-    }
-
-
-    /**
-     * Recupera lo eventos de actualización de estatus de la solicitud de compra
-     * @param mixed $idSolicitud id de solicitud de orden de compra
+     * @param  int  $idSolicitud  ID de la solicitud de compra.
      */
     public function getSeguimientoSolicitud($idSolicitud){
         $eventos = LogEventos::where('table_name', 'com_solicitudes_compra')->where('record_id', (int)$idSolicitud)->get();
@@ -649,7 +385,13 @@ class SolicitudesCompraController extends Controller
         ]);
     }
 
-
+    /**
+     * Respuesta estandarizada de error con rollback de transacción.
+     *
+     * @param  string  $message  Mensaje descriptivo del error.
+     * @param  string|null  $error  Detalle técnico de la excepción.
+     * @param  array  $data  Datos asociados a la petición.
+     */
     private function errorResponse($message, $error = null, $data = [])
     {
         DB::rollBack();
@@ -661,32 +403,14 @@ class SolicitudesCompraController extends Controller
         ], 422);
     }
 
-    public function devolverSolicitudEstatusAnterior(Request $request){
-       $solicitud = SolicitudesCompra::find($request->id);
-
-        if (!$solicitud) {
-            return response()->json([
-                'status'  => 'error',
-                'message' => 'Solicitud no encontrada',
-                'data'    => null
-            ]);
-        }
-        $estatusActual = $solicitud->estatus;
-        if ($solicitud->tipo == 2 || $solicitud->tipo == 1) {
-            $solicitud->auto_gg = 0;
-            $solicitud->auto_admin = 0;
-        }
-
-        if ($solicitud->tipo == 2) {
-            $solicitud->auto_macro = 0;
-        }
-
-        $solicitud->motivo_revision = $request->motivo;
-        $solicitud->estatus = $solicitud->estatus > 1 ? $estatusActual - 1 : $estatusActual;
-
-        $solicitud->save();
-
-        NotificationHelper::sendNotificationEstatusChange($solicitud->id, "En espera de autorización - \nRevisar y modificar la solicitud - \nOBSERVACIONES: ".$solicitud->motivo_revision);
+    /**
+     * Regresa la solicitud de compra a su estatus anterior para corrección de datos.
+     *
+     * @param  \Illuminate\Http\Request  $request  Contiene 'idSolicitud' y 'motivo'.
+     */
+    public function devolverSolicitudEstatusAnterior(Request $request)
+    {
+        $solicitud = $this->compGneralesService->devolverSolicitudEstatusAnterior($request);
 
         return response()->json([
             'status'  => 'success',
@@ -695,175 +419,38 @@ class SolicitudesCompraController extends Controller
         ]);
     }
 
-public function actualizarSolicitudCompra(Request $request){
-    // $data = $request->all();
-    $data = json_decode($request->input('data'), true);
-    $files = $request->allFiles();
-    try {
-            DB::beginTransaction();
-
-            $this->updateSolicitudCompra($data, $data['idSolicitud'] );
-            $this->updateDetalleSolicitudCompra($data['detalles'],$data['idSolicitud'], $files, (int)$data['usuario_destino'] );
-            DB::commit();
-            NotificationHelper::sendNotificationEstatusChange($data['idSolicitud'], 'Solicitud modificada-revisa si es necesario realizar alguna acción (Autorizar nuevamente la solicitud)');
-
-            return response()->json([
-                'status' => 'success',
-                'message' => 'Se ha guardado correctamente',
-                'data' => $data
-            ]);
-        } catch (\Exception $e) {
-            DB::rollback();
-            return response()->json([
-                'status' => 'error',
-                'message' => 'Ocurrió un error al guardar la solicitud' . ($e->getMessage() ?? ''),
-                'error' => $e->getMessage()
-            ]);
-        }
-
-}
-
-
     /**
- * Actualiza una solicitud de compra existente
- */
-private function updateSolicitudCompra($data, $idSolicitud)
-{
-    $usuariosRT = explode(',', env('USERS_COMPRAS_RT'));
-    $isInfra = in_array($data["usuario_solicita"], $usuariosRT);
-    $usuariosSopGas = explode(',', env('USERS_SOP_GAS'));
-    $isSopGas = in_array($data["usuario_solicita"], $usuariosSopGas);
+     * Actualiza la información de la solicitud y sus partidas (incluyendo reemplazo de archivos adjuntos).
+     *
+     * @param  \Illuminate\Http\Request  $request  Petición multipart con payload JSON en 'data' y archivos.
+     */
+    public function actualizarSolicitudCompra(Request $request){
+        $data = json_decode($request->input('data'), true);
 
+        $files = $request->allFiles();
 
+        try {
+                DB::beginTransaction();
 
-    $dataSolicitud = SolicitudesCompra::findOrFail($idSolicitud);
+                $this->compGneralesService->updateSolicitudCompra($data, $data['idSolicitud'] );
+                $this->compGneralesService->updateDetalleSolicitudCompra($data['detalles'],$data['idSolicitud'], $files, (int)$data['usuario_destino'] );
+                DB::commit();
+                NotificationHelper::sendNotificationEstatusChange($data['idSolicitud'], 'Solicitud modificada-revisa si es necesario realizar alguna acción (Autorizar nuevamente la solicitud)');
 
-    // Actualizar campos
-    $dataSolicitud->usuario_solicita = $data["usuario_solicita"] ?? $dataSolicitud->usuario_solicita;
-    $dataSolicitud->empresa = $data["empresa"] ?? $dataSolicitud->empresa;
-    $dataSolicitud->usuario_destino = $data["usuario_destino"];
-    $dataSolicitud->motivo = $data["motivo"];
-    $dataSolicitud->c_c = $data["c_c"];
-    $dataSolicitud->requiere_anticipo = ($data["requiere_anticipo"] === "true") ? 1 : 0;
-
-    if($isInfra){
-        $dataSolicitud->tipo = 3;
-        $dataSolicitud->auto_admin = $isSopGas ? 0 : 1;
-        $dataSolicitud->auto_gg = $isSopGas ? 0 : 1;
-        $dataSolicitud->auto_macro = 1;
-        $dataSolicitud->estatus = $isSopGas ? 1 : 2;
-        $dataSolicitud->com_cat_sistemas_auto_id = $data["sistema"];
-        $dataSolicitud->com_cat_tipos_mantenimiento_id = $data["tipoMantenimiento"];
-    }
-    $dataSolicitud->motivo_revision = null;
-    $dataSolicitud->save();
-
-    return [
-        'id' => $dataSolicitud->id,
-        'destino' => $data["usuario_destino"]
-    ];
-}
-
-/**
- * Actualiza los detalles de la solicitud de compra
- * Elimina los que no vienen en el request y actualiza/crea los demás
- */
-private function updateDetalleSolicitudCompra($detalles, $idSolicitud, $files, $destino)
-{
-    $detallesIds = collect($detalles)
-        ->filter(function($detalle) {
-            return isset($detalle['id']) && !empty($detalle['id']);
-        })
-        ->pluck('id')
-        ->toArray();
-
-    if (!empty($detallesIds)) {
-        DetalleSolicitud::where('solicitudes_compra_id', $idSolicitud)
-            ->whereNotIn('id', $detallesIds)
-            ->get()
-            ->each(function($detalle) {
-                if ($detalle->img_referencia && Storage::disk('public')->exists($detalle->img_referencia)) {
-                    Storage::disk('public')->delete($detalle->img_referencia);
-                }
-                $detalle->delete();
-            });
-    } else {
-        DetalleSolicitud::where('solicitudes_compra_id', $idSolicitud)
-            ->get()
-            ->each(function($detalle) {
-                if ($detalle->img_referencia && Storage::disk('public')->exists($detalle->img_referencia)) {
-                    Storage::disk('public')->delete($detalle->img_referencia);
-                }
-                $detalle->delete();
-            });
-    }
-
-    foreach ($detalles as $index => $detalle) {
-        if (isset($detalle['id']) && !empty($detalle['id'])) {
-            $detalleSolicitud = DetalleSolicitud::find($detalle['id']);
-
-            if (!$detalleSolicitud) {
-                throw new \Exception("Detalle con ID {$detalle['id']} no encontrado");
+                return response()->json([
+                    'status' => 'success',
+                    'message' => 'Se ha guardado correctamente',
+                    'data' => $data
+                ]);
+            } catch (\Exception $e) {
+                DB::rollback();
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Ocurrió un error al guardar la solicitud' . ($e->getMessage() ?? ''),
+                    'error' => $e->getMessage()
+                ]);
             }
 
-            if ($detalleSolicitud->solicitudes_compra_id != $idSolicitud) {
-                throw new \Exception("El detalle {$detalle['id']} no pertenece a esta solicitud");
-            }
-        } else {
-            $detalleSolicitud = new DetalleSolicitud();
-            $detalleSolicitud->solicitudes_compra_id = $idSolicitud;
-        }
-
-        $detalleSolicitud->cantidad = $detalle["cantidad"];
-        $detalleSolicitud->descripcion = $this->sanitizeMeasurementText($detalle["descripcion"]);
-        $detalleSolicitud->observaciones = $this->sanitizeMeasurementText($detalle["observaciones"]);
-        $detalleSolicitud->cat_unidades_medida_id = $detalle["cat_unidades_medida_id"];
-        $detalleSolicitud->recuperable = $detalle["recuperar_costo"] ?? $detalle["recuperable"] ?? 0;
-
-        if (isset($detalle["confirmado"])) {
-            $detalleSolicitud->confirmado = $detalle["confirmado"];
-        }
-
-        $fileKey = "img_referencia_" . $index;
-        if (isset($files[$fileKey]) && $files[$fileKey]->isValid()) {
-            if (in_array($files[$fileKey]->extension(), ['jpg','jpeg','png'])) {
-                if ($detalleSolicitud->img_referencia && Storage::disk('public')->exists($detalleSolicitud->img_referencia)) {
-                    Storage::disk('public')->delete($detalleSolicitud->img_referencia);
-                }
-
-                $path = $files[$fileKey]->store('referencias', 'public');
-                $detalleSolicitud->img_referencia = $path;
-            } else {
-                throw new \Exception("El archivo debe ser una imagen JPG o PNG");
-            }
-        }
-        $detalleSolicitud->save();
     }
-}
-
-function sanitizeMeasurementText($text) {
-
-    $text = mb_convert_encoding($text, 'UTF-8', 'auto');
-    if (class_exists('Normalizer')) {
-        $text = normalizer_normalize($text, Normalizer::FORM_C);
-    }
-
-    $replacements = [
-        "″" => '"',
-        "”" => '"',
-        "“" => '"',
-        "′" => "'",
-        "’" => "'",
-        "‘" => "'",
-        "–" => "-",
-        "—" => "-",
-        "×" => "x",
-        "⁄" => "/",
-    ];
-
-    $text = strtr($text, $replacements);
-    $text = preg_replace('/[^\P{C}\n]+/u', '', $text);
-    return trim($text);
-}
 
 }

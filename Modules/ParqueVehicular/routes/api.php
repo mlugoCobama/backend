@@ -33,6 +33,6 @@ prefix('parque-vehicular')->group(function () {
 });
 
 Route::prefix('parque-vehicular')->group(function () {
-    Route::get('cobama_os/evidencias/{id}/cotizacion/{archivo}', [TrabajosController::class, 'getFile'])->where('archivo', '.*');
+    Route::get('cobama_os/evidencias/{id}/cotizacion/{archivo}', [TrabajosController::class, 'getFile'])->where('archivo', '.*')->name('parque-vehicular.trabajos.getFile');
 });
 

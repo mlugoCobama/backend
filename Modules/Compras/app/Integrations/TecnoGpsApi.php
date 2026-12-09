@@ -12,8 +12,8 @@ class TecnoGpsApi{
 
     public function __construct()
     {
-        $this->baseUrl = 'https://horus.tecno-gps.com.mx/api/v1/';
-        $this->apiKey = '9cb9e7233ec087fb938b451a73b41348fcaae699';
+        $this->baseUrl = config('compras.tecno_gps.route', 'https://horus.tecno-gps.com.mx/api/v1/');
+        $this->apiKey = config('compras.tecno_gps.api_key', '');
     }
 
     /**

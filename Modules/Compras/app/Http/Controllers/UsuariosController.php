@@ -7,14 +7,26 @@ use Modules\Compras\Transformers\CatEmpresasResource;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Modules\Compras\Transformers\UsersResource;
+use Illuminate\Http\JsonResponse;
+
+/**
+ * Class UsuariosController
+ *
+ * Controlador para la consulta de colaboradores, empresas y técnicos desde la base de datos de Intranet (GLPI),
+ * así como la administración y sincronización de permisos de usuario para el módulo de compras y tableros Kanban.
+ *
+ * @package Modules\Compras\Http\Controllers
+ */
 class UsuariosController extends Controller
 {
-    /** ******************************************************************
-     * Recupera el catalogo de empresa y num_intercompania
-     *******************************************************************/
+    /**
+     * Recupera el catálogo de empresas y número de intercompañía desde la base de datos de Intranet.
+     *
+     * @return \Illuminate\Http\JsonResponse
+     */
     public function index()
     {
- 
+
         $data = DB::connection('intranet')->select('CALL SP_GetEmpresas()');
 
         return response()->json([
@@ -50,23 +62,23 @@ class UsuariosController extends Controller
         //
     }
 
-    /** ***********************************************************
+    /**
      * Recupera una colección de usuarios por su numero intercompania
-     ************************************************************/
+     */
     public function show($id)
     {
 
-        $interExcepciones = explode(',', env('INTER_EXECPCIONES')); 
-        $isExcepcion = in_array($id, $interExcepciones );
+        $interExcepciones = config('compras.excepciones.intercompania', []);
+        $isExcepcion = in_array($id, $interExcepciones);
 
         // if($isExcepcion){
-        //     $idUser = auth()->id(); 
+        //     $idUser = auth()->id();
         //     $data = DB::connection('intranet')->select('call SOPORTEZM.SP_GetUsuarioId(' . $idUser . ')');
         //     $id = $data[0]->intercompania;
         // }
 
-        $data = DB::connection('intranet')->select('call SOPORTEZM.SP_GetDataUsuarios(' . $id . ')');
-        
+        $data = DB::connection('intranet')->select('call SOPORTEZM.SP_GetDataUsuarios(?)', [$id]);
+
         return response()->json([
             'status' => 'success',
             'data' =>  $data,
@@ -74,12 +86,12 @@ class UsuariosController extends Controller
         ]);
     }
 
-    /** ***********************************************************
+    /**
      * Recupera un usuario DEL INTRANET especifico por su id
-     ************************************************************/
+    */
     public function showById($id)
     {
-        $data = DB::connection('intranet')->select('call SOPORTEZM.SP_GetUsuarioId(' . $id . ')');
+        $data = DB::connection('intranet')->select('call SOPORTEZM.SP_GetUsuarioId(?)', [$id]);
         return response()->json([
             'status' => 'success',
             'data' => UsersResource::collection($data),
@@ -87,14 +99,14 @@ class UsuariosController extends Controller
         ]);
     }
 
-    /** ***********************************************************
+    /**
      * Recupera un usuario especifico DEL INTRANET por su correo
-     ************************************************************/
+    */
     public function getDataUsuario($correo)
     {
-        $data = DB::connection('intranet')->select("call SOPORTEZM.SP_GetUsuarioEmail('$correo')");
+        $data = DB::connection('intranet')->select("call SOPORTEZM.SP_GetUsuarioEmail(?)", [$correo]);
         // $data = DB::connection('intranet')->table('glpi_users')->select('*')->where('name', $correo)->first();
-        
+
         if(empty($data)){
              return response()->json([
                  'status' => 'error',
@@ -144,7 +156,7 @@ class UsuariosController extends Controller
             if(!$existe){
                 $data[] = [
                 'permission_id' => $permisoId,
-                'model_type'    => 'App\\Models\\User', 
+                'model_type'    => 'App\\Models\\User',
                 'model_id'      => $id,
             ];
             }
@@ -154,6 +166,11 @@ class UsuariosController extends Controller
         DB::table('model_has_permissions')->insert($data);
     }
 
+    /**
+     * Asigna un lote predefinido de permisos a un usuario según su rol en Compras/Kanban.
+     *
+     * @param  \Illuminate\Http\Request  $request  Contiene 'id' de usuario y 'tipo' ('admin', 'compras', 'adminz', 'empresas', 'macro').
+     */
     public function asignar(Request $request)
     {
         $id   = $request->input('id');
@@ -166,6 +183,12 @@ class UsuariosController extends Controller
         ]);
     }
 
+    /**
+     * Obtiene la matriz completa de permisos del sistema agrupados por módulo,
+     * indicando cuáles tiene activos el usuario indicado.
+     *
+     * @param $request  Contiene opcionalmente 'correo' del usuario.
+     */
     public function getAllPermission(Request $request){
         $data = $request->all();
         $correoUsuaio = $data['correo'] ?? null;
@@ -190,8 +213,8 @@ class UsuariosController extends Controller
                 'p.descripcion'
             )
             ->where('p.sistema', '<>', 2)
-            // ->orderBy('um.nombre', 'asc')
-            // ->orderBy('p.descripcion', 'asc')
+            ->orderBy('um.orden', 'asc')
+            ->orderBy('p.descripcion', 'asc')
             ;
 
         // Si hay usuario, hacemos LEFT JOIN para marcar permisos activos
@@ -233,9 +256,14 @@ class UsuariosController extends Controller
             'data' => $data
         ]);
 
-        
+
     }
 
+    /**
+     * Sincroniza la selección de permisos para un usuario (inserta nuevos y revoca desmarcados).
+     *
+     * @param  $request  Contiene 'usuario_id' y el array 'permisos'.
+     */
     public function saveOrUpdatePermissions(Request $request)
     {
         $usuarioId = $request->input('usuario_id');
@@ -269,7 +297,7 @@ class UsuariosController extends Controller
         $dataInsert = collect($agregar)->map(function ($permisoId) use ($usuarioId) {
             return [
                 'permission_id' => $permisoId,
-                'model_type' => 'App\\Models\\User', 
+                'model_type' => 'App\\Models\\User',
                 'model_id' => $usuarioId,
             ];
         })->toArray();
@@ -285,9 +313,14 @@ class UsuariosController extends Controller
         ]);
     }
 
+    /**
+     * Recupera el listado de técnicos de TI activos registrados en Intranet
+     * para asignación de insumos y salidas de almacén.
+     *
+     */
     public function getTecnicos(){
         $data = DB::connection('intranet')->select("call SOPORTEZM.SP_GetTecnicosTi()");
-        
+
         if(empty($data)){
              return response()->json([
                  'status' => 'error',

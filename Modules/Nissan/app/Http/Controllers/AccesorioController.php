@@ -14,6 +14,7 @@ use Modules\Nissan\Models\DatosVenta;
 use Modules\Nissan\Transformers\ComAccesoriosResource;
 
 use App\Enums\EstatusComisionesAutos;
+use Modules\Nissan\Models\GastosVenta;
 use Modules\Nissan\Services\ComisionesService;
 
 class AccesorioController extends Controller
@@ -34,7 +35,7 @@ class AccesorioController extends Controller
         $query = $this->queryFacturasDetallesAccesorios('2026-01-01', '2026-04-01' );
         // $query = $this->queryFacturasAccesorios('2026-01-01', '2026-04-01' );
         $connectionDestino = DB::connection('autos');
-        
+
         if ($query->isEmpty()) {
             return;
         }
@@ -115,7 +116,7 @@ class AccesorioController extends Controller
        $comision->no_factura         = $request->no_factura;
        $comision->sub_total_factura  = $request->subtotal_factura;
        $comision->comision_apv_pesos = $request->subtotal_factura * 0.1;
-       
+
        $comision->agencia         = $request->agencia;
        $comision->observaciones      = $request->observaciones;
 
@@ -125,25 +126,6 @@ class AccesorioController extends Controller
        $comision->save();
        $esNuevo = $comision->wasRecentlyCreated;
 
-    // if ($request->has('detalles')) {
-    //     $detalles = json_decode($request->detalles);
-
-    //     $idsExistentes = $comision->detalles()->pluck('id')->toArray();
-    //     $idsEnviados   = collect($detalles)->pluck('id')->filter()->toArray();
-
-    //     $aEliminar = array_diff($idsExistentes, $idsEnviados);
-    //     ComDetalleAccesorio::destroy($aEliminar);
-
-    //     foreach ($detalles as $detalle) {
-    //         if (isset($detalle->id)) {
-    //             $this->updateDetalle($detalle->id, $detalle, $comision->id);
-    //             // $comision->detalles()->where('id', $detalle['id'])->update($detalle);
-    //         } else {
-    //             // $comision->detalles()->create($detalle);
-    //             $this->createDetalle($detalle, $comision->id);
-    //         }
-    //     }
-    // }
 
     return response()->json([
         'status'  => 'success',
@@ -157,7 +139,11 @@ class AccesorioController extends Controller
      */
     public function show($id)
     {
-        return view('nissan::show');
+        $data = ComAccesorios::with('detalles')->where('no_factura',$id)->first();
+        return response()->json(
+            ['data' => $data,
+            'message' => 'Datos recuperados exitosamente',
+            'status' => 'success']);
     }
 
     /**
@@ -197,7 +183,7 @@ class AccesorioController extends Controller
         if($registro){
             $registro->activo = 0;
             $registro->save();
-           
+
             return response()->json([
             'status' => 'success',
             'message' => 'Registro eliminado correctamente',
@@ -238,7 +224,7 @@ class AccesorioController extends Controller
 
     public function getDataVenta($noFactura){
         $query = $this->comService->getVentaByParam('no_factura', $noFactura);
-        
+
         return response()->json([
             'status' =>  'success',
             'data' => $query,
@@ -288,7 +274,7 @@ class AccesorioController extends Controller
      * @param mixed $vendedor id de vendedor
      */
     public function getTomaUnidad($estatus = null, $agencia =null, $fechaInicio  = null , $fechaFin  = null, $vendedor = null ){
-    
+
 
     $data = $this->queryFinanciamientos(
                                         $estatus        == '12345' ? null : $estatus,
@@ -320,5 +306,91 @@ class AccesorioController extends Controller
             'data' => [],
             'message' => 'El estatus cambio a '. $this->comService->getLabelStatus($datosVenta->estatus)
         ]);
+    }
+
+
+    public function relacionarAccesorios(Request $request)
+    {
+        $idVenta = $request->venta_id;
+        $facturas = $request->facturas;
+        $facRelacionadas = 0;
+        $totalFacturas = 0;
+
+
+        if (!is_array($facturas) || empty($facturas)) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'No se proporcionaron facturas válidas.',
+                'data' => []
+            ], 422);
+        }
+
+        DB::beginTransaction();
+
+        try {
+            foreach ($facturas as $factura) {
+
+                if (is_array($factura)) {
+                $facturaId = $factura['id'] ?? null;
+                    $subTotal = (float) ($factura['sub_total_factura'] ?? 0);
+                    $idVenta = (float) ($factura['com_datos_venta_id'] ?? 0);
+                    $iva = (float) ($factura['iva'] ?? 0);
+                } elseif (is_object($factura)) {
+                    $facturaId = $factura->id ?? null;
+                    $subTotal = (float) ($factura->sub_total_factura ?? 0);
+                    $idVenta = (float) ($factura->com_datos_venta_id ?? 0);
+                    $iva = (float) ($factura->iva ?? 0);
+                } else {
+                    $facturaId = $factura;
+                }
+
+                if (!$facturaId) {
+                    continue;
+                }
+
+                $facAccesorio = ComAccesorios::find($facturaId);
+
+                if (!$facAccesorio || !empty($idVenta)) {
+                    continue;
+                }
+
+                $facAccesorio->com_datos_venta_id = $idVenta;
+                $facAccesorio->save();
+
+                $facRelacionadas++;
+                $totalFacturas += (($subTotal ?? 0)  + ($iva ?? 0));
+            }
+
+
+            if($totalFacturas > 0){
+                $gastosVenta =  GastosVenta::where('id_datos_venta', $idVenta)->first();
+                if($gastosVenta){
+                    $gastosVenta->accesorios = $totalFacturas;
+                    $gastosVenta->save();
+                }else{
+                    $gastosVenta = new GastosVenta();
+                    $gastosVenta->id_datos_venta = $idVenta;
+                    $gastosVenta->accesorios = $totalFacturas;
+                    $gastosVenta->save();
+                }
+            }
+
+            DB::commit();
+
+            return response()->json([
+                'status' => 'success',
+                'message' => "Se han relacionado $facRelacionadas facturas",
+                'data' => []
+            ]);
+
+        } catch (\Exception $e) {
+            DB::rollBack();
+
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Ocurrió un error al relacionar las facturas: ' . $e->getMessage(),
+                'data' => []
+            ], 500);
+        }
     }
 }

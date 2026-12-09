@@ -6,6 +6,7 @@ use Modules\Nissan\Http\Controllers\CompraSeminuevosController;
 use Modules\Nissan\Http\Controllers\CompraSeminuevosPDFController;
 use Modules\Nissan\Http\Controllers\DatosVentaController;
 use Modules\Nissan\Http\Controllers\NissanController;
+use Modules\Nissan\Http\Controllers\TabuladorGastosController;
 use Modules\Nissan\Http\Controllers\TipoVentaController;
 use Modules\Nissan\Http\Controllers\VendedorController;
 
@@ -23,10 +24,13 @@ use Modules\Nissan\Http\Controllers\VendedorController;
 
 // Route::prefix('nissan')->group(function () {
 Route::middleware(['auth:sanctum'])->prefix('nissan')->group(function () {
+
+    Route::apiResource('autos-test', NissanController::class)->names('autos-test');
     Route::apiResource('comisiones', ComisionesController::class)->names('comisiones');
     Route::apiResource('datos-venta', DatosVentaController::class)->names('datos-venta');
     Route::apiResource('vendedor', VendedorController::class)->names('vendedor');
     Route::apiResource('tipo-venta', TipoVentaController::class)->names('tipo-venta');
+    Route::apiResource('gasto-predefinido', TabuladorGastosController::class)->names('gasto-predefinido');
     Route::apiResource('compra-seminuevos', CompraSeminuevosController::class)->names('compra-seminuevos');
     Route::apiResource('compra-seminuevos-pdf', CompraSeminuevosPDFController::class)->names('compra-seminuevos-pdf');
 
@@ -41,5 +45,5 @@ Route::get('nissan/porcentajes', [ComisionesController::class, 'getPorcentajes']
 
 Route::get('autos/libro-ventas/{estatus}/{agencia}/{tipoVenta}/{fechaInicio}/{fechaFin}/{vendedor}', [ComisionesController::class, 'getDatosVentas'])->name('autos-comisiones.getLibroVentas');
 Route::get('autos/descarga-libro-ventas/{estatus}/{agencia}/{tipoVenta}/{fechaInicio}/{fechaFin}/{vendedor}', [ComisionesController::class, 'downloadReporte'])->name('autos-comisiones.downloadLibroVentas');
-Route::post('/cargar-csv', [VendedorController::class, 'importCsv']);
+Route::post('/cargar-csv', [VendedorController::class, 'importCsv'])->name('nissan.vendedor.importCsv');
 

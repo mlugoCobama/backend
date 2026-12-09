@@ -2,6 +2,7 @@
 
 namespace App\Exports;
 
+use Maatwebsite\Excel\Concerns\Export;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\WithHeadings;
@@ -10,9 +11,10 @@ use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithColumnFormatting;
 use Maatwebsite\Excel\Concerns\WithColumnWidths;
 use Maatwebsite\Excel\Concerns\WithStyles;
+use PhpOffice\PhpSpreadsheet\Calculation\MathTrig\Arabic;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
-class GatosDetalleEmpresaDetalladoExport implements FromArray, WithHeadings, WithTitle, ShouldAutoSize, WithColumnFormatting,  WithColumnWidths, WithStyles
+class GatosDetalleEmpresaDetalladoExport implements Export, FromArray, WithHeadings, WithTitle, ShouldAutoSize, WithColumnFormatting,  WithColumnWidths, WithStyles
 {
 
     protected $detalle;
@@ -59,6 +61,12 @@ class GatosDetalleEmpresaDetalladoExport implements FromArray, WithHeadings, Wit
     // Convertimos la colección a array
     $data = array_map(function ($row) {
 
+    $toFloat = function ($value) {
+            if (is_null($value)) return 0.0;
+            $clean = preg_replace('/[^\d.-]/', '', (string)$value);
+            return (float)$clean;
+        };
+
         return [
             $row['Folio'],
             $row['Folio_OC'],
@@ -68,11 +76,17 @@ class GatosDetalleEmpresaDetalladoExport implements FromArray, WithHeadings, Wit
             $row['Descripcion'],
             $row['Observaciones'],
             $row['Proveedor'],
-            $row['Precio'],
-            $row['Subtotal'],
-            $row['IVA'],
-            $row['Total'],
+            $toFloat($row['Precio']),
+            $toFloat($row['Subtotal']),
+            $toFloat($row['IVA']),
+            $toFloat($row['Total']),
             $row['Destino'],
+
+            // $row['Marca'],
+            // $row['Submarca'],
+            // $row['Modelo'],
+            // $row['Serie'],
+
             $row['tipoMantenimiento'],
             $row['sistemaMantenieminto'],
         ];
@@ -87,7 +101,7 @@ class GatosDetalleEmpresaDetalladoExport implements FromArray, WithHeadings, Wit
 
     // Fila de totales
     $data[] = [
-        '', '', '', '', '', '', '', '', 
+        '', '', '', '', '', '', '', '',
         'TOTAL GENERAL',
         $subTotalGeneral,
         $totalIva,
@@ -117,13 +131,13 @@ class GatosDetalleEmpresaDetalladoExport implements FromArray, WithHeadings, Wit
         return [
             'F' => 70,
             'G' => 70,
-            'H' => 70 
+            'H' => 70
         ];
     }
 
-    public function styles(Worksheet $sheet)
+    public function styles(Worksheet $sheet) :array
     {
-        $sheet->getStyle('L')->getFont()->setBold(true); 
+        $sheet->getStyle('L')->getFont()->setBold(true);
 
         return [];
     }
