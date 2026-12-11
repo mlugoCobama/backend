@@ -5,6 +5,7 @@ namespace Modules\Compras\Transformers;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Facades\DB;
+use App\Enums\Pagos\EstatusCorte;
 
 /**
  * Resource para transformar un corte de pago junto con sus firmas y detalles homologados.
@@ -30,7 +31,8 @@ class PagCorteResource extends JsonResource
             'institucion_financiera_pago' => $this->institucion_financiera_pago,
             'cuenta_contable_pago'        => $this->cuenta_contable_pago,
             'monto_total'                 => (float) $this->monto_total,
-            'estatus'                     => $this->estatus?->value,
+            'estatus_id'                  => $this->estatus?->value,
+            'estatus'                     => $this->estatus?->label() ?? 'DESCONOCIDO',
             'observaciones_tesoreria'     => $this->observaciones_tesoreria,
             'solicita'                    => $this->whenLoaded('solicita'),
             'aplico'                      => $this->whenLoaded('aplico'),

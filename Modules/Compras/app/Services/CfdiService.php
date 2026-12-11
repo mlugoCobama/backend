@@ -52,6 +52,7 @@ class CfdiService
         $moneda     = (string) $cfdi['Moneda'];
         $tipoCambio = (float)  ($cfdi['TipoCambio'] ?? 1);
         $tipoComp   = (string) $cfdi['TipoDeComprobante'];
+        $metodoPago = (string) ($cfdi['MetodoPago'] ?? '');
 
         $emisorNode   = $xml->children($ns['cfdi'] ?? 'http://www.sat.gob.mx/cfd/4')->Emisor;
         $receptorNode = $xml->children($ns['cfdi'] ?? 'http://www.sat.gob.mx/cfd/4')->Receptor;
@@ -78,6 +79,7 @@ class CfdiService
             'moneda'                       => $moneda,
             'tipo_cambio'                  => $tipoCambio,
             'tipo_comprobante'             => $tipoComp,
+            'metodo_pago'                  => $metodoPago,
             'subtotal'                     => $subtotal,
             'total'                        => $total,
             'total_impuestos_trasladados'  => $totalImpuestosTrasladados,

@@ -40,6 +40,7 @@ class RequisicionPagoResource extends JsonResource
                 : (isset($this->monto_total) ? (float) $this->monto_total : 0.0),
             'metodoPago' => $modoPago == 2 ? 'PPD' : 'PUE',
             'observaciones' => $observaciones,
+            'estatus' => $this->estatus
         ];
     }
 

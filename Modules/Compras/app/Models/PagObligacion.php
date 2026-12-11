@@ -40,9 +40,11 @@ class PagObligacion extends Model
         'convenio',
         'linea_captura',
         'archivo_pago_url',
+        'archivo_xml_url',
         'monto_total',
         'saldo_pendiente',
         'permite_pago_parcial',
+        'es_recuperable',
         'fecha_vencimiento',
         'estatus_comprobante',
         'estatus',
@@ -60,6 +62,7 @@ class PagObligacion extends Model
             'monto_total'          => 'decimal:2',
             'saldo_pendiente'      => 'decimal:2',
             'permite_pago_parcial' => 'boolean',
+            'es_recuperable'       => 'boolean',
             'fecha_vencimiento'    => 'date',
         ];
     }

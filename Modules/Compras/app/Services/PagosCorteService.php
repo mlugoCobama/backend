@@ -12,8 +12,10 @@ use App\Enums\Pagos\OrigenModulo;
 use App\Enums\Pagos\PrioridadPago;
 use App\Enums\Pagos\TipoInstrumentoPago;
 use Carbon\Carbon;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Modules\Compras\Models\Cotizaciones;
 use Modules\Compras\Models\CotizacionesProveedores;
@@ -29,6 +31,10 @@ use Modules\Compras\Transformers\RequisicionPagoResource;
 
 class PagosCorteService
 {
+    public function __construct(
+        protected CfdiService $cfdiService
+    ) {}
+
     /**
      * Consulta pagos pendientes por empresa o de forma global (si $empresa es null o '').
      */
@@ -62,12 +68,12 @@ class PagosCorteService
             ->get();
 
         return [
-            'resumen' => [
-                'empresa'         => $empresa ?? 'GLOBAL',
-                'total_pendiente' => round($obligaciones->sum('saldo_pendiente'), 2),
-                'total_partidas'  => $obligaciones->count(),
-                'data' => $obligaciones
-            ],
+            // 'resumen' => [
+            //     'empresa'         => $empresa ?? 'GLOBAL',
+            //     'total_pendiente' => round($obligaciones->sum('saldo_pendiente'), 2),
+            //     'total_partidas'  => $obligaciones->count(),
+            //     'data' => $obligaciones
+            // ],
             'data' => RequisicionPagoResource::collection($obligaciones),
         ];
     }
@@ -115,6 +121,353 @@ class PagosCorteService
             'reviso:id,name',
             'autorizo:id,name',
         ])->find($id);
+    }
+
+    /**
+     * Registra la autorización de Gerencia Administrativa (reviso_id) o Gerencia General (autorizo_id)
+     * sobre un corte de pago. Con 1 firma pasa a EN_AUTORIZACION y con ambas pasa a AUTORIZADO.
+     *
+     * @param int $corteId
+     * @param string $gerencia 'gerencia_administrativa' | 'gerencia_general'
+     * @param int $usuarioId
+     * @return PagCorte
+     */
+    public function autorizarCorte(int $corteId, string $gerencia, int $usuarioId): PagCorte
+    {
+        return DB::transaction(function () use ($corteId, $gerencia, $usuarioId) {
+            /** @var PagCorte $corte */
+            $corte = PagCorte::lockForUpdate()->findOrFail($corteId);
+
+            $estatusPermitidos = [
+                EstatusCorte::BORRADOR,
+                EstatusCorte::EN_AUTORIZACION,
+            ];
+
+            if (!in_array($corte->estatus, $estatusPermitidos, true)) {
+                throw ValidationException::withMessages([
+                    'estatus' => "No se puede autorizar el corte {$corte->folio_corte} porque su estatus actual es {$corte->estatus->label()}.",
+                ]);
+            }
+
+            if ($gerencia === 'gerencia_administrativa') {
+                if ($corte->reviso_id !== null) {
+                    throw ValidationException::withMessages([
+                        'gerencia' => 'La Gerencia Administrativa ya autorizó esta requisición de pago.',
+                    ]);
+                }
+                $corte->reviso_id = $usuarioId;
+            } elseif ($gerencia === 'gerencia_general') {
+                if ($corte->autorizo_id !== null) {
+                    throw ValidationException::withMessages([
+                        'gerencia' => 'La Gerencia General ya autorizó esta requisición de pago.',
+                    ]);
+                }
+                $corte->autorizo_id = $usuarioId;
+            } else {
+                throw ValidationException::withMessages([
+                    'gerencia' => 'Tipo de gerencia no válido.',
+                ]);
+            }
+
+            $corte->estatus = ($corte->reviso_id !== null && $corte->autorizo_id !== null)
+                ? EstatusCorte::AUTORIZADO->value
+                : EstatusCorte::EN_AUTORIZACION->value;
+
+            $corte->save();
+
+            return $corte->fresh([
+                'detalles.obligacion',
+                'solicita:id,name',
+                'aplico:id,name',
+                'reviso:id,name',
+                'autorizo:id,name',
+            ]);
+        });
+    }
+
+    /**
+     * Permite a Tesorería devolver una partida de un corte autorizado a pagos pendientes (EN_ESPERA)
+     * cuando no se dispone de recursos, marcando la línea como EXCLUIDO y recalculando el total del corte.
+     *
+     * @param int $corteId
+     * @param int $detalleId
+     * @param string $motivo
+     * @param int $usuarioId
+     * @return PagCorte
+     */
+    public function devolverPartidaCorte(int $corteId, int $detalleId, string $motivo, int $usuarioId): PagCorte
+    {
+        return DB::transaction(function () use ($corteId, $detalleId, $motivo, $usuarioId) {
+            /** @var PagCorte $corte */
+            $corte = PagCorte::lockForUpdate()->findOrFail($corteId);
+
+            if ($corte->estatus !== EstatusCorte::AUTORIZADO) {
+                throw ValidationException::withMessages([
+                    'estatus' => "Solo se pueden devolver partidas de cortes autorizados. Estatus actual: {$corte->estatus->label()}.",
+                ]);
+            }
+
+            /** @var PagCorteDetalle $detalle */
+            $detalle = PagCorteDetalle::where('corte_id', $corte->id)
+                ->lockForUpdate()
+                ->findOrFail($detalleId);
+
+            if ($detalle->estatus_linea !== EstatusCorteDetalle::INCLUIDO) {
+                throw ValidationException::withMessages([
+                    'detalle_id' => 'Esta partida ya no se encuentra activa en el corte.',
+                ]);
+            }
+
+            $motivoLimpio = trim($motivo);
+
+            $detalle->update([
+                'estatus_linea'      => EstatusCorteDetalle::EXCLUIDO->value,
+                'observaciones_pago' => $motivoLimpio,
+            ]);
+
+            /** @var PagObligacion $obligacion */
+            $obligacion = PagObligacion::lockForUpdate()->findOrFail($detalle->obligacion_id);
+
+            if (!in_array($obligacion->estatus, [EstatusObligacion::PAGADO, EstatusObligacion::CANCELADO], true)) {
+                $obligacion->update([
+                    'estatus' => EstatusObligacion::EN_ESPERA->value,
+                ]);
+            }
+
+            PagObligacionComentario::create([
+                'obligacion_id' => $obligacion->id,
+                'corte_id'      => $corte->id,
+                'usuario_id'    => $usuarioId,
+                'comentario'    => $motivoLimpio,
+            ]);
+
+            $corte->recalcularTotal();
+
+            return $corte->fresh([
+                'detalles.obligacion',
+                'solicita:id,name',
+                'aplico:id,name',
+                'reviso:id,name',
+                'autorizo:id,name',
+            ]);
+        });
+    }
+
+    /**
+     * Envía un corte autorizado a pago (Tesorería): guarda observaciones y pasa el corte a ENVIADO_PAGO
+     * para que el encargado de pagos ejecute y registre los pagos.
+     *
+     * @param int $corteId
+     * @param string|null $observacionesTesoreria
+     * @param int $usuarioId
+     * @return PagCorte
+     */
+    public function enviarCorteAPago(int $corteId, ?string $observacionesTesoreria, int $usuarioId): PagCorte
+    {
+        return DB::transaction(function () use ($corteId, $observacionesTesoreria) {
+            /** @var PagCorte $corte */
+            $corte = PagCorte::lockForUpdate()->findOrFail($corteId);
+
+            if ($corte->estatus !== EstatusCorte::AUTORIZADO) {
+                throw ValidationException::withMessages([
+                    'estatus' => "Solo se pueden enviar a pago cortes autorizados. Estatus actual: {$corte->estatus->label()}.",
+                ]);
+            }
+
+            $tienePartidasActivas = PagCorteDetalle::where('corte_id', $corte->id)
+                ->where('estatus_linea', EstatusCorteDetalle::INCLUIDO->value)
+                ->exists();
+
+            if (!$tienePartidasActivas) {
+                throw ValidationException::withMessages([
+                    'partidas' => 'El corte no tiene partidas activas para enviar a pago.',
+                ]);
+            }
+
+            $payloadCorte = [
+                'estatus' => EstatusCorte::ENVIADO_PAGO->value,
+            ];
+
+            if ($observacionesTesoreria !== null) {
+                $obsLimpia = trim($observacionesTesoreria);
+                $payloadCorte['observaciones_tesoreria'] = $obsLimpia !== '' ? $obsLimpia : $corte->observaciones_tesoreria;
+            }
+
+            $corte->update($payloadCorte);
+            $corte->recalcularTotal();
+
+            return $corte->fresh([
+                'detalles.obligacion',
+                'solicita:id,name',
+                'aplico:id,name',
+                'reviso:id,name',
+                'autorizo:id,name',
+            ]);
+        });
+    }
+
+    /**
+     * Registra como pagada una partida individual de un corte en estatus ENVIADO_PAGO.
+     * Cuando no quedan partidas pendientes (INCLUIDO), marca el corte automáticamente como PAGADO.
+     *
+     * @param int $corteId
+     * @param int $detalleId
+     * @param string|null $referenciaBancaria
+     * @param int $usuarioId
+     * @return PagCorte
+     */
+    public function registrarPagoPartida(
+        int $corteId,
+        int $detalleId,
+        ?string $referenciaBancaria,
+        int $usuarioId
+    ): PagCorte {
+        return DB::transaction(function () use ($corteId, $detalleId, $referenciaBancaria, $usuarioId) {
+            /** @var PagCorte $corte */
+            $corte = PagCorte::lockForUpdate()->findOrFail($corteId);
+
+            if ($corte->estatus !== EstatusCorte::ENVIADO_PAGO) {
+                throw ValidationException::withMessages([
+                    'estatus' => "Solo se pueden registrar pagos de cortes enviados a pago. Estatus actual: {$corte->estatus->label()}.",
+                ]);
+            }
+
+            /** @var PagCorteDetalle $detalle */
+            $detalle = PagCorteDetalle::where('corte_id', $corte->id)
+                ->lockForUpdate()
+                ->findOrFail($detalleId);
+
+            if ($detalle->estatus_linea !== EstatusCorteDetalle::INCLUIDO) {
+                throw ValidationException::withMessages([
+                    'detalle_id' => 'Esta partida ya fue pagada o no se encuentra activa en el corte.',
+                ]);
+            }
+
+            $refLimpia = $referenciaBancaria !== null ? trim($referenciaBancaria) : null;
+
+            $detalle->update([
+                'estatus_linea'       => EstatusCorteDetalle::PAGADO->value,
+                'fecha_pago_real'     => now(),
+                'referencia_bancaria' => $refLimpia !== '' ? $refLimpia : $detalle->referencia_bancaria,
+            ]);
+
+            /** @var PagObligacion|null $obligacion */
+            $obligacion = PagObligacion::lockForUpdate()->find($detalle->obligacion_id);
+            if ($obligacion) {
+                $nuevoSaldo = max(0, round((float) $obligacion->saldo_pendiente - (float) $detalle->monto_a_pagar, 2));
+                $nuevoEstatus = $nuevoSaldo <= 0
+                    ? EstatusObligacion::PAGADO->value
+                    : EstatusObligacion::PAGADO_PARCIAL->value;
+
+                $obligacion->update([
+                    'saldo_pendiente' => $nuevoSaldo,
+                    'estatus'         => $nuevoEstatus,
+                ]);
+            }
+
+            $quedanPendientes = PagCorteDetalle::where('corte_id', $corte->id)
+                ->where('estatus_linea', EstatusCorteDetalle::INCLUIDO->value)
+                ->exists();
+
+            if (!$quedanPendientes) {
+                $corte->update([
+                    'estatus'   => EstatusCorte::PAGADO->value,
+                    'aplico_id' => $usuarioId,
+                ]);
+            }
+
+            return $corte->fresh([
+                'detalles.obligacion',
+                'solicita:id,name',
+                'aplico:id,name',
+                'reviso:id,name',
+                'autorizo:id,name',
+            ]);
+        });
+    }
+
+    /**
+     * Marca todas las partidas activas restantes de un corte ENVIADO_PAGO como PAGADO
+     * y cierra el corte en estatus PAGADO registrando aplico_id.
+     *
+     * @param int $corteId
+     * @param string|null $observacionesTesoreria
+     * @param int $usuarioId
+     * @return PagCorte
+     */
+    public function aplicarPagoCorte(int $corteId, ?string $observacionesTesoreria, int $usuarioId): PagCorte
+    {
+        return DB::transaction(function () use ($corteId, $observacionesTesoreria, $usuarioId) {
+            /** @var PagCorte $corte */
+            $corte = PagCorte::lockForUpdate()->findOrFail($corteId);
+
+            if ($corte->estatus !== EstatusCorte::ENVIADO_PAGO) {
+                throw ValidationException::withMessages([
+                    'estatus' => "Solo se pueden marcar como pagados cortes enviados a pago. Estatus actual: {$corte->estatus->label()}.",
+                ]);
+            }
+
+            $detallesActivos = PagCorteDetalle::where('corte_id', $corte->id)
+                ->where('estatus_linea', EstatusCorteDetalle::INCLUIDO->value)
+                ->lockForUpdate()
+                ->get();
+
+            if ($detallesActivos->isEmpty()) {
+                throw ValidationException::withMessages([
+                    'partidas' => 'El corte no tiene partidas pendientes por pagar.',
+                ]);
+            }
+
+            $obligacionIds = $detallesActivos->pluck('obligacion_id')->unique()->values();
+            $obligaciones = PagObligacion::whereIn('id', $obligacionIds)
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
+
+            $ahora = now();
+
+            foreach ($detallesActivos as $detalle) {
+                $detalle->update([
+                    'estatus_linea'   => EstatusCorteDetalle::PAGADO->value,
+                    'fecha_pago_real' => $ahora,
+                ]);
+
+                /** @var PagObligacion|null $obligacion */
+                $obligacion = $obligaciones->get($detalle->obligacion_id);
+                if ($obligacion) {
+                    $nuevoSaldo = max(0, round((float) $obligacion->saldo_pendiente - (float) $detalle->monto_a_pagar, 2));
+                    $nuevoEstatus = $nuevoSaldo <= 0
+                        ? EstatusObligacion::PAGADO->value
+                        : EstatusObligacion::PAGADO_PARCIAL->value;
+
+                    $obligacion->update([
+                        'saldo_pendiente' => $nuevoSaldo,
+                        'estatus'         => $nuevoEstatus,
+                    ]);
+                }
+            }
+
+            $payloadCorte = [
+                'estatus'   => EstatusCorte::PAGADO->value,
+                'aplico_id' => $usuarioId,
+            ];
+
+            if ($observacionesTesoreria !== null) {
+                $obsLimpia = trim($observacionesTesoreria);
+                $payloadCorte['observaciones_tesoreria'] = $obsLimpia !== '' ? $obsLimpia : $corte->observaciones_tesoreria;
+            }
+
+            $corte->update($payloadCorte);
+            $corte->recalcularTotal();
+
+            return $corte->fresh([
+                'detalles.obligacion',
+                'solicita:id,name',
+                'aplico:id,name',
+                'reviso:id,name',
+                'autorizo:id,name',
+            ]);
+        });
     }
 
     /**
@@ -284,9 +637,11 @@ class PagosCorteService
                 'convenio'               => $data['convenio'] ?? null,
                 'linea_captura'          => $data['linea_captura'] ?? null,
                 'archivo_pago_url'       => $data['archivo_pago_url'] ?? null,
+                'archivo_xml_url'        => $data['archivo_xml_url'] ?? null,
                 'monto_total'            => $montoTotal,
                 'saldo_pendiente'        => $saldoPendiente,
                 'permite_pago_parcial'   => (bool) ($data['permite_pago_parcial'] ?? false),
+                'es_recuperable'         => (bool) ($data['es_recuperable'] ?? false),
                 'fecha_vencimiento'      => $data['fecha_vencimiento'] ?? null,
                 'estatus_comprobante'    => $data['estatus_comprobante'] ?? null,
                 'estatus'                => $data['estatus'] ?? EstatusObligacion::PENDIENTE->value,
@@ -303,6 +658,216 @@ class PagosCorteService
 
             return $obligacion->fresh();
         });
+    }
+
+    /**
+     * Crea una solicitud de pago por lote (1 o varias partidas/facturas) asignando un mismo folio origen SP-0000X.
+     *
+     * @param array<int, array<string, mixed>> $partidas
+     * @param string|int|null $empresaGlobal
+     * @param int|null $usuarioId
+     * @param string|null $observacionesGenerales
+     * @return array<string, mixed>
+     */
+    public function crearSolicitudPagoLote(
+        array $partidas,
+        string|int|null $empresaGlobal = null,
+        ?int $usuarioId = null,
+        ?string $observacionesGenerales = null
+    ): array {
+        if (empty($partidas)) {
+            throw ValidationException::withMessages([
+                'partidas' => 'Debe enviar al menos una partida para generar la solicitud de pago.',
+            ]);
+        }
+
+        $archivosGuardados = [];
+
+        try {
+            return DB::transaction(function () use ($partidas, $empresaGlobal, $usuarioId, $observacionesGenerales, &$archivosGuardados) {
+                $folioSolicitud = $this->generarFolioSolicitudPago();
+                $carpeta = "pagos/solicitudes/{$folioSolicitud}";
+                $obligaciones = collect();
+
+                foreach ($partidas as $index => $item) {
+                    $empresa = $item['intercompania'] ?? $item['empresa'] ?? $empresaGlobal;
+                    if ($empresa === null || trim((string) $empresa) === '') {
+                        throw ValidationException::withMessages([
+                            "partidas.{$index}.intercompania" => "La partida #" . ($index + 1) . " requiere una empresa (intercompania).",
+                        ]);
+                    }
+
+                    $proveedor = !empty($item['proveedor_id'])
+                        ? Proveedores::with('datosPago')->find($item['proveedor_id'])
+                        : null;
+                    $datoPago = $proveedor?->datosPago?->first();
+
+                    $cfdi = null;
+                    $rutaXml = null;
+                    $rutaPdf = null;
+                    $timestamp = time();
+
+                    if (isset($item['factura_xml']) && $item['factura_xml'] instanceof UploadedFile && $item['factura_xml']->isValid()) {
+                        $cfdi = $this->cfdiService->parsear($item['factura_xml']);
+                        Storage::makeDirectory($carpeta);
+                        $extXml = $item['factura_xml']->getClientOriginalExtension() ?: 'xml';
+                        $rutaXml = $item['factura_xml']->storeAs($carpeta, "factura_xml_{$index}_{$timestamp}.{$extXml}");
+                        $archivosGuardados[] = $rutaXml;
+                    }
+
+                    if (isset($item['factura_pdf']) && $item['factura_pdf'] instanceof UploadedFile && $item['factura_pdf']->isValid()) {
+                        Storage::makeDirectory($carpeta);
+                        $extPdf = $item['factura_pdf']->getClientOriginalExtension() ?: 'pdf';
+                        $rutaPdf = $item['factura_pdf']->storeAs($carpeta, "factura_pdf_{$index}_{$timestamp}.{$extPdf}");
+                        $archivosGuardados[] = $rutaPdf;
+                    }
+
+                    $montoRaw = $item['importe'] ?? $item['monto_total'] ?? ($cfdi['total'] ?? null);
+                    $montoTotal = round((float) $montoRaw, 2);
+
+                    if ($montoTotal <= 0) {
+                        throw ValidationException::withMessages([
+                            "partidas.{$index}.importe" => "El importe de la partida #" . ($index + 1) . " debe ser mayor a cero.",
+                        ]);
+                    }
+
+                    $beneficiario = trim((string) (
+                        $item['beneficiario']
+                        ?? ($cfdi['emisor_nombre'] ?? null)
+                        ?? $datoPago?->beneficiario
+                        ?? $proveedor?->nombre
+                        ?? ''
+                    ));
+
+                    if ($beneficiario === '') {
+                        throw ValidationException::withMessages([
+                            "partidas.{$index}.beneficiario" => "La partida #" . ($index + 1) . " requiere un beneficiario.",
+                        ]);
+                    }
+
+                    $cuentaRaw = $item['cuenta'] ?? $item['cuenta_clabe'] ?? $datoPago?->clave_interbancaria ?? $datoPago?->no_cuenta ?? null;
+                    $cuentaClabe = $cuentaRaw !== null && trim((string) $cuentaRaw) !== ''
+                        ? preg_replace('/\s+/', '', trim((string) $cuentaRaw))
+                        : null;
+
+                    $lineaCaptura = isset($item['linea_captura']) && trim((string) $item['linea_captura']) !== ''
+                        ? trim((string) $item['linea_captura'])
+                        : null;
+
+                    $convenio = isset($item['convenio']) && trim((string) $item['convenio']) !== ''
+                        ? trim((string) $item['convenio'])
+                        : null;
+
+                    $tipoInstrumento = isset($item['tipo_instrumento']) && $item['tipo_instrumento'] !== ''
+                        ? (int) $item['tipo_instrumento']
+                        : match (true) {
+                            $lineaCaptura !== null => TipoInstrumentoPago::LINEA_CAPTURA->value,
+                            $convenio !== null     => TipoInstrumentoPago::CONVENIO_CIE->value,
+                            default                => TipoInstrumentoPago::TRANSFERENCIA_SPEI->value,
+                        };
+
+                    $rfcBeneficiario = trim((string) (
+                        $item['rfc_beneficiario']
+                        ?? ($cfdi['emisor_rfc'] ?? null)
+                        ?? $proveedor?->rfc
+                        ?? ''
+                    )) ?: null;
+
+                    $metodoPago = trim((string) (
+                        $item['metodo_pago']
+                        ?? (!empty($cfdi['metodo_pago']) ? $cfdi['metodo_pago'] : 'PUE')
+                    ));
+
+                    if ($cfdi !== null) {
+                        $partesFolio = array_filter([
+                            !empty($cfdi['serie']) ? trim((string) $cfdi['serie']) : null,
+                            !empty($cfdi['folio']) ? trim((string) $cfdi['folio']) : null,
+                        ], fn ($v) => $v !== null && $v !== '');
+                        $tipoFolioComprobante = !empty($partesFolio) ? implode('-', $partesFolio) : 'Factura';
+                        $estatusComprobante = EstatusComprobante::COMPROBADO->value;
+                    } else {
+                        $tipoFolioComprobante = !empty($item['tipo_folio_comprobante'])
+                            ? trim((string) $item['tipo_folio_comprobante'])
+                            : 'Pendiente';
+                        $estatusComprobante = EstatusComprobante::PENDIENTE_FACTURA->value;
+                    }
+
+                    $obligacion = PagObligacion::create([
+                        'empresa'                => trim((string) $empresa),
+                        'origen_modulo'          => (int) ($item['origen_modulo'] ?? OrigenModulo::SERVICIOS->value),
+                        'origen_id'              => null,
+                        'origen_folio'           => $folioSolicitud,
+                        'descripcion'            => mb_substr(trim((string) $item['descripcion']), 0, 500),
+                        'cuenta_contable'        => $item['cuenta_contable'] ?? null,
+                        'tipo_folio_comprobante' => $tipoFolioComprobante,
+                        'metodo_pago'            => $metodoPago == 'PPD' ? 2 : 1,
+                        'frecuencia_pago'        => (int) ($item['frecuencia_pago'] ?? FrecuenciaPago::EXTRAORDINARIO->value),
+                        'prioridad'              => (int) ($item['prioridad'] ?? PrioridadPago::MEDIA->value),
+                        'tipo_instrumento'       => $tipoInstrumento,
+                        'proveedor_id'           => $proveedor?->id,
+                        'rfc_beneficiario'       => $rfcBeneficiario,
+                        'beneficiario'           => mb_substr($beneficiario, 0, 200),
+                        'banco'                  => isset($item['banco']) && trim((string) $item['banco']) !== '' ? trim((string) $item['banco']) : ($datoPago?->banco ?? null),
+                        'cuenta_clabe'           => $cuentaClabe,
+                        'convenio'               => $convenio,
+                        'linea_captura'          => $lineaCaptura,
+                        'archivo_pago_url'       => $rutaPdf ?: $rutaXml,
+                        'archivo_xml_url'        => $rutaXml,
+                        'monto_total'            => $montoTotal,
+                        'saldo_pendiente'        => $montoTotal,
+                        'permite_pago_parcial'   => filter_var($item['permite_pago_parcial'] ?? false, FILTER_VALIDATE_BOOLEAN),
+                        'es_recuperable'         => filter_var($item['es_recuperable'] ?? false, FILTER_VALIDATE_BOOLEAN),
+                        'fecha_vencimiento'      => !empty($item['fecha_vencimiento']) ? $item['fecha_vencimiento'] : null,
+                        'estatus_comprobante'    => $estatusComprobante,
+                        'estatus'                => EstatusObligacion::PENDIENTE->value,
+                    ]);
+
+                    $comentario = trim((string) ($item['comentario'] ?? $observacionesGenerales ?? ''));
+                    if ($comentario !== '' && $usuarioId) {
+                        PagObligacionComentario::create([
+                            'obligacion_id' => $obligacion->id,
+                            'corte_id'      => null,
+                            'usuario_id'    => $usuarioId,
+                            'comentario'    => $comentario,
+                        ]);
+                    }
+
+                    $obligaciones->push($obligacion);
+                }
+
+                return [
+                    'origen_folio'   => $folioSolicitud,
+                    'total_partidas' => $obligaciones->count(),
+                    'monto_total'    => round((float) $obligaciones->sum('monto_total'), 2),
+                    'obligaciones'   => $obligaciones,
+                ];
+            });
+        } catch (\Throwable $e) {
+            foreach ($archivosGuardados as $archivo) {
+                if (Storage::exists($archivo)) {
+                    Storage::delete($archivo);
+                }
+            }
+
+            throw $e;
+        }
+    }
+
+    /**
+     * Genera un folio consecutivo SP-0000X para solicitudes de pago directas.
+     */
+    private function generarFolioSolicitudPago(): string
+    {
+        $ultimoFolio = PagObligacion::where('origen_folio', 'like', 'SP-%')
+            ->lockForUpdate()
+            ->orderByRaw('CAST(SUBSTRING(origen_folio, 4) AS UNSIGNED) DESC')
+            ->value('origen_folio');
+
+        $consecutivo = $ultimoFolio
+            ? ((int) substr($ultimoFolio, 3)) + 1
+            : 1;
+
+        return 'SP-' . str_pad((string) $consecutivo, 5, '0', STR_PAD_LEFT);
     }
 
     /**
@@ -340,7 +905,9 @@ class PagosCorteService
                 'convenio',
                 'linea_captura',
                 'archivo_pago_url',
+                'archivo_xml_url',
                 'permite_pago_parcial',
+                'es_recuperable',
                 'fecha_vencimiento',
                 'estatus_comprobante',
                 'estatus',

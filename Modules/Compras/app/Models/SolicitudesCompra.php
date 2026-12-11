@@ -163,7 +163,6 @@ class SolicitudesCompra extends Model
     /**
      * Obtiene las cotizaciones solicitadas a proveedores para esta requisición.
      *
-     * @return \Illuminate\Database\Eloquent\Relations\HasMany
      */
     public function Cotizaciones(): HasOne
     {

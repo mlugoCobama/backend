@@ -66,6 +66,13 @@ Route::middleware(['auth:sanctum'])->prefix('compras')->group(function () {
     Route::resource('AlmacenProductos', AlmacenProductosController::class);
 
     Route::get('RequisicionesPagos/cortes', [RequisicionesPagosController::class, 'listarCortes'])->name('RequisicionesPagos.listarCortes');
+    Route::post('RequisicionesPagos/solicitud-pago', [RequisicionesPagosController::class, 'storeSolicitudPago'])->name('RequisicionesPagos.storeSolicitudPago');
+    Route::post('RequisicionesPagos/{id}/rechazar', [RequisicionesPagosController::class, 'rechazarPago'])->name('RequisicionesPagos.rechazarPago');
+    Route::post('RequisicionesPagos/{id}/autorizar', [RequisicionesPagosController::class, 'autorizarCorte'])->name('RequisicionesPagos.autorizarCorte')->middleware('verify.2fa');
+    Route::post('RequisicionesPagos/{id}/devolver-partida', [RequisicionesPagosController::class, 'devolverPartida'])->name('RequisicionesPagos.devolverPartida');
+    Route::post('RequisicionesPagos/{id}/enviar-pago', [RequisicionesPagosController::class, 'enviarAPago'])->name('RequisicionesPagos.enviarAPago');
+    Route::post('RequisicionesPagos/{id}/registrar-pago-partida', [RequisicionesPagosController::class, 'registrarPagoPartida'])->name('RequisicionesPagos.registrarPagoPartida');
+    Route::post('RequisicionesPagos/{id}/aplicar-pago', [RequisicionesPagosController::class, 'aplicarPago'])->name('RequisicionesPagos.aplicarPago');
     Route::resource('RequisicionesPagos', RequisicionesPagosController::class);
 
     Route::post('AlmacenProductos/Existencias/Filtro', [AlmacenProductosController::class, 'getExistenciasAlmacen'])->name('AlmacenProductos.getExistenciasAlmacen');

@@ -12,15 +12,39 @@ enum EstatusObligacion: int
     case PAGADO = 5;
     case CANCELADO = 6;
 
-    public function label(): string
+        public function label(): string
     {
-        return match($this) {
-            self::PENDIENTE => 'Pendiente',
-            self::EN_ESPERA => 'En espera',
-            self::PROGRAMADO => 'Programado',
-            self::PAGADO_PARCIAL => 'Pagado parcial',
-            self::PAGADO => 'Pagado',
-            self::CANCELADO => 'Cancelado',
+        return match ($this) {
+            self::PENDIENTE => 'PENDIENTE',
+            self::EN_ESPERA => 'EN ESPERA',
+            self::PROGRAMADO => 'PROGRAMADO',
+            self::PAGADO_PARCIAL => 'PAGADO PARCIAL',
+            self::PAGADO => 'PAGADO',
+            self::CANCELADO => 'CANCELADO',
         };
+    }
+
+    public static function labels(): array
+    {
+        return [
+            self::PENDIENTE->value => self::PENDIENTE->label(),
+            self::EN_ESPERA->value => self::EN_ESPERA->label(),
+            self::PROGRAMADO->value => self::PROGRAMADO->label(),
+            self::PAGADO->value => self::PAGADO->label(),
+            self::CANCELADO->value => self::CANCELADO->label(),
+        ];
+    }
+
+    public static function getLabel(self|int|null $estatus): string
+    {
+        if ($estatus instanceof self) {
+            return $estatus->label();
+        }
+
+        if ($estatus === null) {
+            return 'DESCONOCIDO';
+        }
+
+        return self::tryFrom($estatus)?->label() ?? 'DESCONOCIDO';
     }
 }
