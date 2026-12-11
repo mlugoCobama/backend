@@ -3,16 +3,10 @@
 namespace Modules\Volumetricos\Http\Controllers;
 
 use App\Http\Controllers\Controller;
-use App\Imports\VolumetricosImport;
-use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\Response;
-use Maatwebsite\Excel\Facades\Excel;
-use Maatwebsite\Excel\Concerns\WithHeadingRow;
-use Maatwebsite\Excel\Concerns\ToArray;
+
 use Modules\Volumetricos\Services\ParserJsonService;
 use Modules\Volumetricos\Services\ParserXmlService;
-use SimpleXMLElement;
 use Illuminate\Support\Str;
 
 class XlxsToJsonController extends Controller
@@ -52,7 +46,7 @@ class XlxsToJsonController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'file' => 'required|mimes:xlsx,xls|max:20480',
+            'file' => 'required|mimes:xlsx,xls',
         ]);
 
         $file = $request->file('file');
