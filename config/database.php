@@ -84,6 +84,43 @@ return [
             ]) : [],
         ],
 
+        'ubos' => [
+            'driver' => 'mysql',
+            'url' => env('DATABASE_URL'),
+            'host' => env('UBOS_DB_HOST', '127.0.0.1'),
+            'port' => env('UBOS_DB_PORT', '3306'),
+            'database' => env('UBOS_DB_DATABASE', 'forge'),
+            'username' => env('UBOS_DB_USERNAME', 'forge'),
+            'password' => env('UBOS_DB_PASSWORD', ''),
+            'unix_socket' => env('DB_SOCKET', ''),
+            'charset' => 'utf8mb4',
+            'collation' => 'utf8mb4_unicode_ci',
+            'prefix' => '',
+            'prefix_indexes' => true,
+            'strict' => true,
+            'engine' => null,
+            'options' => extension_loaded('pdo_mysql') ? array_filter([
+                Mysql::ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
+            ]) : [],
+        ],
+
+        'a3' => [
+            'driver' => 'pgsql',
+            'url' => env('DATABASE_URL'),
+            'host' => env('A3_DB_HOST', '127.0.0.1'),
+            'port' => env('A3_DB_PORT', '3306'),
+            'database' => env('A3_DB_DATABASE', 'forge'),
+            'username' => env('A3_DB_USERNAME', 'forge'),
+            'password' => env('A3_DB_PASSWORD', ''),
+            'unix_socket' => env('DB_SOCKET', ''),
+            'charset' => 'utf8',
+            'collation' => 'utf8_general_ci',
+            'prefix' => '',
+            'prefix_indexes' => true,
+            'strict' => false,
+            'engine' => null,
+        ],
+
         'nissan_universidad' => [
             'driver' => 'sqlsrv',
             'url' => env('DATABASE_URL'),

@@ -11,12 +11,15 @@ use Modules\Compras\Models\ExpedientesProveedores;
 
 //Transformers
 
-//Utilities 
+//Utilities
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use ZipArchive;
 
 
+/**
+ * Controlador para la consulta, descarga individual y empaquetado ZIP de documentos de expedientes de proveedores.
+ */
 class ExpedientesProveedoresController extends Controller
 {
 
@@ -28,7 +31,7 @@ class ExpedientesProveedoresController extends Controller
     {
         //
     }
-    
+
     public function update(Request $request, $id): RedirectResponse
     {
         //
@@ -38,13 +41,12 @@ class ExpedientesProveedoresController extends Controller
         //
     }
 
-    
+
     /**
     * Recupera un archivo específico de un expediente dado su ID y nombre de archivo.
     *
     * @param int $id ID del expediente.
     * @param string $file Nombre del archivo a recuperar.
-    * @return \Illuminate\Http\Response El archivo con su tipo MIME, o error 404 si no existe.
     */
     public function getFile($id, $file)
     {
@@ -60,7 +62,7 @@ class ExpedientesProveedoresController extends Controller
     * Genera un archivo ZIP con el expediente del proveedor, incluyendo los archivos disponibles.
     *
     * @param int $id ID del proveedor.
-    * @return \Illuminate\Http\Response Descarga del archivo ZIP o mensaje de error si no hay archivos.
+    * @return Descarga del archivo ZIP o mensaje de error si no hay archivos.
     */
     public function downloadExpediente($id)
     {
@@ -74,7 +76,7 @@ class ExpedientesProveedoresController extends Controller
             ], 404);
         }
 
-        //Valido que existan las rutas y cuento los archivos     
+        //Valido que existan las rutas y cuento los archivos
         $archivosDisponibles = $this->validarExpediente($rutas, $archivos);
 
         if (count($archivosDisponibles) > 0) {

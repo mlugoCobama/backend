@@ -2,13 +2,18 @@
 
 namespace Modules\Compras\Models;
 
+use App\Traits\Auditable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Modules\Compras\Database\Factories\DetalleEntregaFactory;
 
+/**
+ * Modelo para las existencias y recepciones de almacén derivadas de una solicitud de compra.
+ */
 class DetalleEntrega extends Model
 {
     use HasFactory;
+    use Auditable;
 
     /**
      * The attributes that are mass assignable.
@@ -35,21 +40,27 @@ class DetalleEntrega extends Model
      */
 
     /**
-     * Una entrada de almacen pertence a un detalle
+     * Detalle o partida de la solicitud de compra asociada.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
      */
     public function detalle(){
         return $this->belongsTo(DetalleSolicitud::class, 'com_detalle_solicitud_id', 'id');
     }
 
     /**
-     * Una entrada de almacen tiene muchos movimientos
+     * Partidas vinculadas.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasMany
      */
     public function movimientos(){
         return $this->hasMany(DetalleSolicitud::class, 'com_detalle_solicitud_id', 'id');
     }
 
     /**
-     * Una entrada de almacen tiene muchas salidas
+     * Salidas de material registradas desde este lote de almacén.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasMany
      */
     public function salidas(){
         return $this->hasMany(MovimientosAlmacen::class, 'com_almacen_id', 'id')->where('tipo', 's');

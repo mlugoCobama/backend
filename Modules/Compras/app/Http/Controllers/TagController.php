@@ -10,16 +10,20 @@ use Illuminate\Http\Response;
 use Modules\Compras\Models\Tags;
 use Modules\Compras\Transformers\TagsResource;
 
+/**
+ * Controlador para la administración y asignación de tags de peaje vehicular (PASE, TeleVía, etc.).
+ */
 class TagController extends Controller
 {
     /**
-     * Display a listing of the resource.
+     * Obtiene el listado completo de tags vehiculares registrados.
+     *
      */
     public function index()
     {
         $data = Tags::get();
 
-        
+
         return response()->json([
             'status' => 'success',
             'data' => TagsResource::collection($data),
@@ -36,7 +40,9 @@ class TagController extends Controller
     }
 
     /**
-     * Store a newly created resource in storage.
+     * Registra un nuevo tag vehicular o actualiza los datos de uno existente.
+     *
+     * @param Request $request
      */
     public function store(Request $request)
     {
@@ -64,7 +70,7 @@ class TagController extends Controller
         }else{
             $tag = Tags::find($data['id']);
         }
-        
+
         $tag->proveedor = $data['proveedor'];
         $tag->num_tag = $data['num_tag'];
         $tag->serie = $data['serie'];
@@ -81,7 +87,9 @@ class TagController extends Controller
     }
 
     /**
-     * Show the specified resource.
+     * Obtiene los tags vehiculares asignados o pertenecientes a una empresa intercompañía.
+     *
+     * @param int|string $id Número intercompañía de la empresa
      */
     public function show($id)
     {
@@ -89,7 +97,7 @@ class TagController extends Controller
 
         return response()->json([
             'status' => 'success',
-            'data' => $tags, 
+            'data' => $tags,
             'message' => 'Tarjetas recuperadas correctamente'
         ]);
     }

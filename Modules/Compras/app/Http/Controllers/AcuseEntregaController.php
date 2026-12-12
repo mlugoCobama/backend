@@ -24,13 +24,30 @@ use Modules\Compras\Services\OrdenCompraService;
 use Modules\Ucoip\Services\HardwareService;
 use Modules\Ucoip\Services\ResguardosService;
 
+/**
+ * Controlador para la recepción y generación de acuses de entrega de órdenes de compra,
+ * gestión de entradas a almacén y registro/asignación de hardware en inventario Ucoip.
+ */
 class AcuseEntregaController extends Controller
 {
 
-protected $hardwareService;
-protected $resguardoService;
-protected $ocService;
-protected $almProService;
+    /** @var HardwareService */
+    protected $hardwareService;
+    /** @var ResguardosService */
+    protected $resguardoService;
+    /** @var OrdenCompraService */
+    protected $ocService;
+    /** @var AlmacenProductosService */
+    protected $almProService;
+
+    /**
+     * Inicializa los servicios dependientes para la gestión de acuses, hardware e inventario.
+     *
+     * @param HardwareService $hardwareService
+     * @param ResguardosService $resguardoService
+     * @param OrdenCompraService $ocService
+     * @param AlmacenProductosService $almProService
+     */
     public function __construct(
         HardwareService $hardwareService,
         ResguardosService $resguardoService,
@@ -43,7 +60,8 @@ protected $almProService;
          $this->almProService =  $almProService;
     }
     /**
-     * Display a listing of the resource.
+     * Muestra el listado de solicitudes de compra con sus detalles y cotizaciones asociadas.
+     *
      */
     public function index()
     {
@@ -75,9 +93,11 @@ protected $almProService;
     }
 
     /**
-     * Store a newly created resource in storage.
+     * Registra un nuevo acuse de entrega, ingresa mercancía a almacén y registra hardware en inventario si aplica.
+     *
+     * @param Request $request
      */
-public function store(Request $request)
+    public function store(Request $request)
 {
     try {
 
@@ -145,7 +165,9 @@ public function store(Request $request)
 
 
     /**
-     * Show the specified resource.
+     * Obtiene los detalles de la solicitud de compra para validación de entregas en almacén.
+     *
+     * @param int|string $id ID de la solicitud de compra
      */
     public function show($id)
     {
@@ -206,7 +228,6 @@ public function store(Request $request)
      *
      * @param int $id ID de la orden de compra.
      * @param string $file Nombre del archivo que se desea recuperar.
-     * @return \Illuminate\Http\Response Archivo solicitado como respuesta HTTP con cabecera Content-Type.
      */
     public function getFile($id, $file)
     {
@@ -218,6 +239,14 @@ public function store(Request $request)
         return response()->file($path);
     }
 
+    /**
+     * Almacena físicamente el archivo PDF del acuse y crea el registro en base de datos.
+     *
+     * @param int $ordenCompraId ID de la orden de compra
+     * @param  $file Archivo PDF subido
+     * @param array $validated Datos validados de la petición
+     * @return void
+     */
     public function storeAcuse($ordenCompraId, $file, $validated){
         $fechaSubida = now()->format('Y-m-d');
         $nombreArchivo = "entrega_orden_{$ordenCompraId}_{$fechaSubida}." . $file->getClientOriginalExtension();
@@ -233,6 +262,13 @@ public function store(Request $request)
         $acuse->save();
     }
 
+    /**
+     * Registra el ingreso de mercancía en el almacén por cada detalle de solicitud y actualiza stock.
+     *
+     * @param string $dataDetalles JSON con los detalles de entrada
+     * @param int $idUsuario ID del usuario que registra la entrada
+     * @param int|null $intercompania Clave intercompañía de la empresa
+     */
     public function ingresarAlmacen($dataDetalles,  $idUsuario, $intercompania = null){
         $datos = json_decode($dataDetalles, true);
         foreach ($datos as  $dato) {
@@ -260,6 +296,14 @@ public function store(Request $request)
 
     }
 
+    /**
+     * Calcula la existencia acumulada para un detalle de entrega.
+     *
+     * @param int $idDetalle ID del detalle de solicitud
+     * @param float|int $valorEntrante Cantidad recibida
+     * @param int $tipo Factor multiplicador (+1 entrada, -1 salida)
+     * @return float|int
+     */
     public function calcularExistencia( $idDetalle,  $valorEntrante, $tipo){
         $itemAlmacen = DetalleEntrega::where('com_detalle_solicitud_id', $idDetalle)->first();
         if($itemAlmacen){
@@ -270,6 +314,12 @@ public function store(Request $request)
         return $existencia;
     }
 
+    /**
+     * Actualiza el estatus de almacén en el detalle de la solicitud.
+     *
+     * @param int $idDetSol ID del detalle de solicitud
+     * @param int $status Nuevo estatus (1 = surtido completo)
+     */
     public function updateStatusAlmacen($idDetSol, $status)
     {
         $detalle = DetalleSolicitud::find($idDetSol);
@@ -281,6 +331,12 @@ public function store(Request $request)
 
     }
 
+    /**
+     * Registra piezas de hardware en el módulo Ucoip e implementa la asignación a usuarios o PCs.
+     *
+     * @param array $inventario Lista de dispositivos/activos a registrar
+     * @param int $intercompania Clave intercompañía
+     */
     public function guardarInventario(array $inventario, $intercompania)
     {
 

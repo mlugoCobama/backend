@@ -701,8 +701,8 @@ public function queryComprasDocumentos($empresa, $tipo = null)
     $allRows  = [];
 
     SolicitudesCompra::with([
-            'Cotizaciones.orden_compra.documentos.documentosFactura',
-            'Cotizaciones.orden_compra.acusesEntrega',
+            'Cotizaciones.ordenCompra.documentos.documentosFactura',
+            'Cotizaciones.ordenCompra.acusesEntrega',
             'DetallesSolicitud.unidadMedida',
             'DetallesSolicitud.DetallesCotizacion.CotizacionesProveedores.datos_proveedor',
         ])
@@ -721,8 +721,8 @@ public function queryComprasDocumentos($empresa, $tipo = null)
                     ? date('d/m/Y H:i', strtotime($solicitud->fecha))
                     : '';
 
-                $cotizacionOC = $solicitud->Cotizaciones->firstWhere('orden_compra', '!=', null);
-                $ordenCompra  = $cotizacionOC?->orden_compra;
+                // $cotizacionOC = $solicitud->Cotizaciones->firstWhere('ordenCompra', '!=', null);
+                $ordenCompra = $solicitud->Cotizaciones?->ordenCompra;
                 $folioOC      = $ordenCompra->folio_oc ?? '';
                 $fechaEntregaFormateada = $ordenCompra->fecha_entrega ? date('d/m/Y H:i', strtotime($ordenCompra->fecha_entrega)): '';
 

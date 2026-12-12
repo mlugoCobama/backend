@@ -10,10 +10,16 @@ use Modules\Compras\Http\Requests\StoreCatPreciosRequest;
 use Modules\Compras\Models\CatalogoPrecios;
 use Modules\Compras\Models\Proveedores;
 
+/**
+ * Controlador para la gestión y carga de listas/catálogos de precios de proveedores
+ * y consulta comparativa contra productos cotizados.
+ */
 class CatalogoPreciosController extends Controller
 {
     /**
-     * Display a listing of the resource.
+     * Muestra la vista principal del catálogo de precios.
+     *
+     * @return \Illuminate\Contracts\View\View
      */
     public function index()
     {
@@ -29,7 +35,9 @@ class CatalogoPreciosController extends Controller
     }
 
     /**
-     * Store a newly created resource in storage.
+     * Registra o actualiza en lote los precios de productos por proveedor y sube catálogos en PDF/Excel.
+     *
+     * @param StoreCatPreciosRequest $request
      */
     public function store(StoreCatPreciosRequest $request)
     {
@@ -119,6 +127,11 @@ class CatalogoPreciosController extends Controller
         //
     }
 
+    /**
+     * Obtiene los precios registrados de una lista de productos para un grupo de proveedores para comparativa.
+     *
+     * @param Request $request
+     */
     public function obtenerPreciosComparativa(Request $request)
     {
         $proveedoresIds = $request->input('proveedores', []);
@@ -136,6 +149,12 @@ class CatalogoPreciosController extends Controller
         ]);
     }
 
+    /**
+     * Descarga o visualiza el archivo del catálogo de precios de un proveedor específico.
+     *
+     * @param int|string $id ID del proveedor
+     * @param string $file Nombre del archivo almacenado
+     */
     public function getFile($id, $file)
     {
         $fileName = basename($file);

@@ -14,18 +14,26 @@ use Modules\Compras\Models\DocumentosOrdenesCompra;
 use Modules\Compras\Models\OrdenCompra;
 use Modules\Compras\Services\OrdenCompraService;
 
+/**
+ * Controlador para la sincronización de facturas, órdenes de compra y acuses con sistemas contables externos (A3).
+ */
 class SyncController extends Controller
 {
 
+    /** @var OrdenCompraService */
     protected $ordenCompraService;
 
-    // Inyección de dependencias en el constructor
+    /**
+     * Inicializa el servicio de órdenes de compra.
+     *
+     * @param OrdenCompraService $ordenCompraService
+     */
     public function __construct(
         OrdenCompraService $ordenCompraService,
     ) {
         $this->ordenCompraService = $ordenCompraService;
     }
-    
+
     /**
      * Display a listing of the resource.
      */
@@ -51,10 +59,12 @@ class SyncController extends Controller
     }
 
     /**
-     * Show the specified resource.
+     * Genera URLs firmadas temporales para descargar XML, PDF y órdenes de compra asociadas a facturas de una empresa.
+     *
+     * @param int|string $id Número intercompañía de la empresa
      */
     public function show($id)
-    
+
     {
         $archivos = DB::select('CALL SP_GetFacturasEmpresasTesting(?)',[$id]);
 
@@ -111,7 +121,12 @@ class SyncController extends Controller
         //
     }
 
-    # Modificar esto ya casi queda 
+    /**
+     * Descarga de forma segura el archivo XML de factura validando la firma de la URL.
+     *
+     * @param Request $request
+     * @param int|string $archivoId
+     */
     public function streamArchivoXML(Request $request, $archivoId)
     {
         if (!$request->hasValidSignature()) {
@@ -135,13 +150,19 @@ class SyncController extends Controller
 
         }
 
-        
+
         return Storage::download(
             $archivo->ruta_xml_factura,
             // $archivo->nombre_archivo
         );
     }
 
+    /**
+     * Descarga de forma segura el archivo PDF de factura validando la firma de la URL.
+     *
+     * @param Request $request
+     * @param int|string $archivoId
+     */
     public function streamArchivoPDF(Request $request, $archivoId)
     {
         if (!$request->hasValidSignature()) {
@@ -154,7 +175,7 @@ class SyncController extends Controller
 
         $archivo = DB::selectOne(
             'SELECT ruta_pdf_factura
-             FROM com_documentos_ordenes_compra 
+             FROM com_documentos_ordenes_compra
              WHERE id = ?',
             [$archivoId]
         );
@@ -173,6 +194,12 @@ class SyncController extends Controller
         );
     }
 
+    /**
+     * Descarga de forma segura el PDF de orden de compra validando la firma de la URL.
+     *
+     * @param Request $request
+     * @param int|string $idSolicitudCompra
+     */
     public function streamOrdenCompra(Request $request, $idSolicitudCompra)
     {
         if (!$request->hasValidSignature()) {
@@ -195,6 +222,11 @@ class SyncController extends Controller
     }
 
 
+    /**
+     * Confirma la recepción y sincronización exitosa de facturas procesadas en el sistema A3.
+     *
+     * @param Request $request
+     */
     public function confirmar(Request $request)
     {
         $archivos = $request->input('archivos');

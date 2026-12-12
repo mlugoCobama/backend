@@ -22,9 +22,9 @@ Route::middleware(['auth:sanctum'])->prefix('volumetricos')->group(function () {
     Route::apiResource('generacion', XlxsToJsonController::class)->names('generacion');
 });
 
-Route::get('/reportes/{id}/descargar-excel', [VolumetricosController::class, 'descargarExcel']);
-Route::get('/reportes/{id}/descargar-reporte', [VolumetricosController::class, 'descargar']);
-Route::get('/reportes/{id}/descargar-acuse', [AcusesReporteController::class, 'descargar']);
-Route::get('/reportes/{id}/descargar-reporte-pdf', [VolumetricosController::class, 'descargarPdf']);
-Route::post('/reportes/imprimir-reporte-pdf', [VolumetricosController::class, 'imprimirReporte']);
-Route::post('/volumetricos/generacion-xml', [XlxsToJsonController::class, 'descargarXml']);
+Route::get('/reportes/{id}/descargar-excel', [VolumetricosController::class, 'descargarExcel'])->name('volumetricos.descargarExcel');
+Route::get('/reportes/{id}/descargar-reporte', [VolumetricosController::class, 'descargar'])->name('volumetricos.descargar');
+Route::get('/reportes/{id}/descargar-acuse', [AcusesReporteController::class, 'descargar'])->name('volumetricos.acuses.descargar');
+Route::get('/reportes/{id}/descargar-reporte-pdf', [VolumetricosController::class, 'descargarPdf'])->name('volumetricos.descargarPdf');
+Route::post('/reportes/imprimir-reporte-pdf', [VolumetricosController::class, 'imprimirReporte'])->name('volumetricos.imprimirReporte');
+Route::post('/volumetricos/generacion-xml', [XlxsToJsonController::class, 'descargarXml'])->name('volumetricos.generacionXml');

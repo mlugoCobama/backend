@@ -2,13 +2,19 @@
 
 namespace Modules\Compras\Models;
 
+use App\Traits\Auditable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 // use Modules\Compras\Database\Factories\AlmacenProductoFactory;
 
+/**
+ * Modelo para la existencia e inventario de productos por almacén / empresa.
+ *
+ */
 class AlmacenProducto extends Model
 {
     use HasFactory;
+    use Auditable;
 
     protected $table = 'com_almacen_productos';
 
@@ -29,6 +35,7 @@ class AlmacenProducto extends Model
     /**
      * Relación con el producto.
      * Un registro de almacén pertenece a un producto.
+     *
      */
     public function producto()
     {

@@ -7,6 +7,10 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Modules\Compras\Database\Factories\CatalogoUnidadesMedidasFactory;
 
+/**
+ * Modelo para el catálogo de unidades de medida (Pieza, Litro, Servicio, etc.).
+ *
+ */
 class CatUnidadesMedidas extends Model
 {
     use Auditable;
@@ -26,7 +30,8 @@ class CatUnidadesMedidas extends Model
      */
     protected $table = 'com_cat_unidades_medida';
     /**
-     * Función para obtener los datos activos
+     * Scope para obtener únicamente unidades de medida activas.
+     *
      */
     public function scopeActive ($query) {
         return $query->where('activo', 1);
@@ -38,10 +43,11 @@ class CatUnidadesMedidas extends Model
      |--------------------------------------------------------------------------
      */
     /**
-     * Una unidad de medida tiene varios detalles de solicitud
+     * Partidas o detalles de solicitud de compra que utilizan esta unidad de medida.
+     *
      */
     public function DetalleSolicitud() {
         return $this->hasMany(DetalleSolicitud::class, 'cat_unidades_medida_id');
     }
-    
+
 }

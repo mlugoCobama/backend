@@ -16,7 +16,7 @@ class DetallesCotizacionResource extends JsonResource
         return[
             'id'=>$this->id,
             'importe_unitario'=>$this->importe_unitario,
-            'detalle_solicitud'=>new DetalleSolicitudCompraResource($this->detalle_solicitud->confirmadas()),
+            'detalle_solicitud'=>new DetalleSolicitudCompraResource($this->detalle_solicitud),
             // 'detalle_solicitud' => new DetalleSolicitudCompraResource(
             //     DetalleSolicitud::confirmadas()->find($this->detalle_solicitud_id)
             // ),

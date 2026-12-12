@@ -11,10 +11,15 @@ use Modules\Compras\Models\Productos;
 use Illuminate\Support\Str;
 use Modules\Compras\Http\Requests\StoreCatProductoRequest;
 
+/**
+ * Controlador para la administración del catálogo de productos y refacciones por subcategoría y sistema automotriz.
+ */
 class CatalogoProductosController extends Controller
 {
     /**
-     * Display a listing of the resource.
+     * Obtiene el árbol de sistemas (categorias) con sus subcategorías y productos activos filtrados por tipo.
+     *
+     * @param Request $request
      */
     public function index(Request $request)
     {
@@ -36,7 +41,9 @@ class CatalogoProductosController extends Controller
     }
 
     /**
-     * Store a newly created resource in storage.
+     * Guarda o actualiza en bloque una lista de artículos dentro del catálogo de productos.
+     *
+     * @param StoreCatProductoRequest $request
      */
     public function store(StoreCatProductoRequest $request)
     {
@@ -94,7 +101,9 @@ class CatalogoProductosController extends Controller
     }
 
     /**
-     * Show the specified resource.
+     * Obtiene los productos y subcategorías asociados a un sistema (categoria) específico.
+     *
+     * @param int|string $id ID del sistema
      */
     public function show($id)
     {
@@ -124,7 +133,9 @@ class CatalogoProductosController extends Controller
     }
 
     /**
-     * Remove the specified resource from storage.
+     * Desactiva lógicamente un producto del catálogo (activo = 0).
+     *
+     * @param int|string $id ID del producto
      */
     public function destroy($id)
     {

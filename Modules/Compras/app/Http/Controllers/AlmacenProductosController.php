@@ -15,10 +15,25 @@ use Modules\Compras\Services\AlmacenProductosService;
 use Modules\Compras\Services\FormatoEntregaInsumosService;
 use Modules\Compras\Transformers\MovimientosAlamacenResource;
 use Modules\Compras\Transformers\StockAlmacenProductosResource;
+use Illuminate\Http\JsonResponse;
 
+/**
+ * Class AlmacenProductosController
+ *
+ * Controlador para la gestión física de inventarios de almacén.
+ * Controla existencias por empresa y categoría, registro de salidas a técnicos,
+ * generación y firma de formatos de entrega de insumos, e importación masiva por CSV.
+ *
+ * @package Modules\Compras\Http\Controllers
+ */
 class AlmacenProductosController extends Controller
 {
-
+    /**
+     * Constructor con inyección de servicios de almacén y generación de formatos PDF.
+     *
+     * @param AlmacenProductosService $almacenProductos
+     * @param FormatoEntregaInsumosService $formatoEntrega
+     */
     public function __construct(
         protected AlmacenProductosService $almacenProductos,
         protected FormatoEntregaInsumosService $formatoEntrega
@@ -104,6 +119,11 @@ class AlmacenProductosController extends Controller
         //
     }
 
+    /**
+     * Consulta existencias de almacén filtrando por empresa, tipo, categoría y subcategoría.
+     *
+     * @param  Request  $request  Contiene 'intercompania', 'tipo', 'categoria' y 'subcategoria'.
+     */
     public function getExistenciasAlmacen(Request $request){
 
 
@@ -118,6 +138,11 @@ class AlmacenProductosController extends Controller
 
     }
 
+    /**
+     * Obtiene el historial de movimientos de inventario (entradas y salidas) para un producto o almacén.
+     *
+     * @param  Request  $request  Contiene 'idProducto' y 'almacen'.
+     */
     public function getMoviemientosAlmacen(Request $request ){
 
     $data = $this->almacenProductos->queryMovimientosAlmacen($request->idProducto, $request->almacen);
@@ -130,6 +155,12 @@ class AlmacenProductosController extends Controller
 
     }
 
+    /**
+     * Genera el PDF del formato oficial de entrega de insumos/recursos a técnicos.
+     *
+     * @param  int  $idSalida  ID de la entrega/salida (\Modules\Compras\Models\EntregaTecnicos).
+     * @return Response
+     */
     public function generatePdf($idSalida)
     {
 
@@ -140,6 +171,11 @@ class AlmacenProductosController extends Controller
             ->header('Content-Disposition', 'inline; filename="entrega_recursos'. '.pdf"');
     }
 
+    /**
+     * Almacena el acuse de entrega de insumos firmado por el técnico en formato PDF o imagen.
+     *
+     * @param  Request  $request  Contiene 'id' de la entrega y el 'archivo' escaneado/firmado.
+     */
     public function subirAcuse(Request $request)
     {
         $request->validate([
@@ -168,6 +204,12 @@ class AlmacenProductosController extends Controller
         return response()->json(['error' => 'No se recibió ningún archivo'], 400);
     }
 
+    /**
+     * Recupera y sirve el archivo de entrega de recursos almacenado en disco.
+     *
+     * @param  int  $id  ID de la entrega.
+     * @param  string  $file  Nombre del archivo.
+     */
     public function getFile($id, $file)
     {
         $fileName = basename($file);
@@ -181,6 +223,11 @@ class AlmacenProductosController extends Controller
     }
 
 
+    /**
+     * Importación masiva de artículos y productos al catálogo mediante archivo CSV.
+     *
+     * @param  Request  $request  Contiene el archivo 'file' (.csv o .txt).
+     */
     public function importarProductos(Request $request)
     {
         $request->validate([

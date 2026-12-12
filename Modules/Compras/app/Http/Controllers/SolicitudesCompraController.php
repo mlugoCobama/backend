@@ -2,9 +2,7 @@
 
 namespace Modules\Compras\Http\Controllers;
 
-use App\Enums\EstatusOrdenCompra;
 use App\Http\Controllers\Controller;
-use App\Enums\EstatusSolicitud;
 use Illuminate\Http\Request;
 use App\Models\LogEventos;
 
@@ -13,8 +11,6 @@ use Modules\Compras\Models\SolicitudesCompra;
 use Modules\Compras\Models\DetalleSolicitud;
 use Modules\Compras\Models\Cotizaciones;
 use Modules\Compras\Models\CotizacionesProveedores;
-use Modules\Compras\Models\DetallesCotizacion;
-use Modules\Compras\Models\Proveedores;
 
 //Transformers
 use Modules\Compras\Transformers\DetalleSolicitudCompraResource;
@@ -34,25 +30,66 @@ use Modules\Compras\Http\Requests\StoreSolicitudCompraRequest;
 use Modules\Compras\Http\Requests\SendSolicitudCotizacionRequest;
 use Modules\Compras\Services\ComprasGeneralesService;
 use Modules\Compras\Services\CotizacionesService;
+use Illuminate\Http\JsonResponse;
+use Modules\Compras\Services\OrdenCompraService;
 
+/**
+ * Class SolicitudesCompraController
+ *
+ * Controlador principal para la gestión de Solicitudes y Requisiciones de Compras Generales.
+ * Administra el ciclo de creación, actualización multipart, autorización por correo,
+ * envío de invitaciones a cotizar, cancelaciones y trazabilidad de eventos.
+ *
+ * @package Modules\Compras\Http\Controllers
+ */
 class SolicitudesCompraController extends Controller
 {
+    /**
+     * Servicio para la gestión y reglas de compras generales.
+     *
+     * @var ComprasGeneralesService
+     */
     protected $compGneralesService;
+
+    /**
+     * Servicio para la gestión de cotizaciones y proveedores.
+     *
+     * @var CotizacionesService
+     */
     protected $cotizacionesService;
 
+    /**
+     * Servicio para la gestión de ordenes de compras
+     *
+     * @var OrdenCompraService
+     */
+    protected $ordenCompraService;
+
+    /**
+     * Constructor del controlador con inyección de servicios.
+     *
+     * @param CotizacionesService $cotizacionesService
+     * @param ComprasGeneralesService $compGneralesService
+     */
     public function __construct(
         CotizacionesService $cotizacionesService,
-        ComprasGeneralesService $compGneralesService
+        ComprasGeneralesService $compGneralesService,
+        OrdenCompraService $ordenCompraService
     ) {
         $this->cotizacionesService = $cotizacionesService;
         $this->compGneralesService = $compGneralesService;
+        $this->ordenCompraService = $ordenCompraService;
     }
-    /** ************************************************************
-     * Recupera todos los registros de la base de datos
-     **************************************************************/
+
+    /**
+     * Recupera y pagina el listado de solicitudes de compra según el rol del usuario autenticado.
+     * Evalúa los permisos de RT, Compras, Admin, ComprasAutos, TG o Empresa solicitante.
+     *
+     * @param  \Illuminate\Http\Request  $request  Contiene 'intercompania', 'id' (usuario), 'anio' y 'mes'.
+     * @return \Illuminate\Http\JsonResponse
+     */
     public function index(Request $request)
     {
-
 
         $usuariosCompra = config('compras.users.compras', []);
         $isCompras = in_array($request->id, $usuariosCompra);
@@ -126,10 +163,10 @@ class SolicitudesCompraController extends Controller
         ]);
     }
 
-    /** *************************************************************************************
+    /**
      * Genera un el registro de la solicitud de compra junto con sus detalles
      * Valida y coordina el funcionamiento de storeSolicitudCOmpra y storeDetallesSolicitud
-     ***************************************************************************************/
+     */
     public function store(StoreSolicitudCompraRequest $request)
     {
         $data =  $request->validated()['data'];
@@ -162,9 +199,9 @@ class SolicitudesCompraController extends Controller
     }
 
 
-    /** *******************************************************************
+    /**
      * Recupera los detalles de la solicitud
-     *********************************************************************/
+     **/
     public function show($id)
     {
         return DetalleSolicitudCompraResource::collection((DetalleSolicitud::where('solicitudes_compra_id', $id)->with('unidadMedida')->get()));
@@ -188,7 +225,7 @@ class SolicitudesCompraController extends Controller
             ], 422);
         }
 
-        $solicitud = SolicitudesCompra::find($id);
+        $solicitud = SolicitudesCompra::with('Cotizaciones.ordenCompra')->find($id);
         if (!$solicitud) {
             return response()->json([
                 'status'  => 'error',
@@ -199,8 +236,16 @@ class SolicitudesCompraController extends Controller
 
         $solicitud->$campo = $request->input('value');
         $solicitud->save();
+        //
 
-        $this->cotizacionesService->validarCotizacion($id);
+        $isAutorizada = $this->ordenCompraService->isSolicitudAutorizada($id);
+
+        // $ordenCompraId = $solicitud->cotizaciones?->ordenCompra?->id;
+
+        if($isAutorizada){
+            $this->cotizacionesService->validarCotizacion($id);
+            // $this->ordenCompraService->autorizarOrdenCompra($ordenCompraId);
+        }
 
         return response()->json([
             'status' => 'success',
@@ -209,9 +254,9 @@ class SolicitudesCompraController extends Controller
         ]);
     }
 
-    /** ************************************************************
+    /**
      * Actualiza el estatus a cancelado
-     **************************************************************/
+     */
     public function destroy($id)
     {
         return response()->json([
@@ -222,6 +267,12 @@ class SolicitudesCompraController extends Controller
     }
 
 
+    /**
+     * Cancela formalmente una solicitud de compra, registrando el motivo y notificando.
+     *
+     * @param  \Illuminate\Http\Request  $request  Contiene 'idSolicitud' y 'motivo'.
+     * @return \Illuminate\Http\JsonResponse
+     */
     public function cancelarSolicitud(Request $request)
     {
         $data = $request->all();
@@ -236,9 +287,9 @@ class SolicitudesCompraController extends Controller
     }
 
 
-    /** *******************************************************************
+    /**
      * Recupera las solicitud de compra por id
-     *********************************************************************/
+     */
     public function getSolicitud($id)
     {
         $data = new SolicitudesComprasResource(SolicitudesCompra::findOrFail($id));
@@ -251,10 +302,10 @@ class SolicitudesCompraController extends Controller
     }
 
 
-    /** ******************************************************************
+    /**
      * Envía la solicitud de cotización a los proveedores y almacena la
      * relación en la BD
-     ********************************************************************/
+     */
     public function enviarSolicitudCotizacion(SendSolicitudCotizacionRequest $request)
     {
         $data = $request->validated();
@@ -297,6 +348,11 @@ class SolicitudesCompraController extends Controller
     }
 
 
+    /**
+     * Reenvía la invitación de cotización por correo electrónico a un proveedor.
+     *
+     * @param  \Illuminate\Http\Request  $request  Contiene 'id' de la cotización del proveedor.
+     */
     public function reenviarCorreo(Request $request){
         $data = $request->all();
         $cotizacionProveedor = CotizacionesProveedores::find($data['id']);
@@ -315,8 +371,9 @@ class SolicitudesCompraController extends Controller
     }
 
     /**
-     * Recupera lo eventos de actualización de estatus de la solicitud de compra
-     * @param mixed $idSolicitud id de solicitud de orden de compra
+     * Recupera la línea de tiempo de eventos y cambios de estatus de una solicitud de compra.
+     *
+     * @param  int  $idSolicitud  ID de la solicitud de compra.
      */
     public function getSeguimientoSolicitud($idSolicitud){
         $eventos = LogEventos::where('table_name', 'com_solicitudes_compra')->where('record_id', (int)$idSolicitud)->get();
@@ -328,7 +385,13 @@ class SolicitudesCompraController extends Controller
         ]);
     }
 
-
+    /**
+     * Respuesta estandarizada de error con rollback de transacción.
+     *
+     * @param  string  $message  Mensaje descriptivo del error.
+     * @param  string|null  $error  Detalle técnico de la excepción.
+     * @param  array  $data  Datos asociados a la petición.
+     */
     private function errorResponse($message, $error = null, $data = [])
     {
         DB::rollBack();
@@ -340,7 +403,11 @@ class SolicitudesCompraController extends Controller
         ], 422);
     }
 
-
+    /**
+     * Regresa la solicitud de compra a su estatus anterior para corrección de datos.
+     *
+     * @param  \Illuminate\Http\Request  $request  Contiene 'idSolicitud' y 'motivo'.
+     */
     public function devolverSolicitudEstatusAnterior(Request $request)
     {
         $solicitud = $this->compGneralesService->devolverSolicitudEstatusAnterior($request);
@@ -352,6 +419,11 @@ class SolicitudesCompraController extends Controller
         ]);
     }
 
+    /**
+     * Actualiza la información de la solicitud y sus partidas (incluyendo reemplazo de archivos adjuntos).
+     *
+     * @param  \Illuminate\Http\Request  $request  Petición multipart con payload JSON en 'data' y archivos.
+     */
     public function actualizarSolicitudCompra(Request $request){
         $data = json_decode($request->input('data'), true);
 
@@ -380,6 +452,5 @@ class SolicitudesCompraController extends Controller
             }
 
     }
-
 
 }

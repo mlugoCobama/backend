@@ -9,10 +9,14 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Http;
 
+/**
+ * Controlador principal y base del módulo de Compras.
+ */
 class ComprasController extends Controller
 {
     /**
-     * Display a listing of the resource.
+     * Muestra la vista principal o panel general del módulo de compras.
+     *
      */
     public function index()
     {

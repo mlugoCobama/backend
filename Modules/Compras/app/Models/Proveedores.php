@@ -7,14 +7,27 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Modules\Compras\Database\Factories\ProveedoresFactory;
 use Modules\Ucoip\Models\Servicio;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
+/**
+ * Class Proveedores
+ *
+ * Modelo que representa el catálogo oficial de Proveedores (comerciales y corporativos).
+ * Almacena datos fiscales, condiciones de crédito, catálogo de precios adjunto,
+ * contactos zonales y expedientes digitales.
+ *
+ */
 class Proveedores extends Model
 {
     use HasFactory;
     use Auditable;
 
     /**
-     * The attributes that are mass assignable.
+     * Atributos asignables de forma masiva.
+     *
+     * @var array<int, string>
      */
     protected $fillable = [
         'id',
@@ -35,30 +48,50 @@ class Proveedores extends Model
         'catalogo_precios'
 
     ];
+
     /**
-     * Nombre de la tabla
+     * Nombre de la tabla en base de datos.
+     *
+     * @var string
      */
     protected $table = 'com_proveedores';
 
-    public function scopeActive ($query) {
+    /**
+     * Scope para filtrar únicamente proveedores activos.
+     *
+     */
+    public function scopeActive(Builder $query): Builder
+    {
         return $query->where('activo', 1);
     }
 
-    public function scopeIsTI ($query) {
+    /**
+     * Scope para filtrar proveedores del giro de Tecnología / TI.
+     *
+     */
+    public function scopeIsTI(Builder $query): Builder
+    {
         return $query->where('ti', 1);
     }
 
-    public function scopeTipoCompras ($query) {
+    /**
+     * Scope para filtrar proveedores de compras generales comerciales (tipo 1).
+     *
+     */
+    public function scopeTipoCompras(Builder $query): Builder
+    {
         return $query->where('tipo', 1);
     }
 
-    public function scopeTipoCorporativo ($query) {
+    /**
+     * Scope para filtrar proveedores corporativos (tipo 2).
+     *
+     */
+    public function scopeTipoCorporativo(Builder $query): Builder
+    {
         return $query->where('tipo', 2);
     }
 
-
-    /*Función para obtener los datos activos
-     */
 
     /*
      |--------------------------------------------------------------------------
@@ -67,43 +100,72 @@ class Proveedores extends Model
      */
 
     /**
-     * Un proveedor tiene varias cotizaciones
+     * Cotizaciones generales vinculadas al proveedor.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasMany
      */
-    public function Cotizaciones() {
-        $this->hasMany(Cotizaciones::class);
+    public function Cotizaciones(): HasMany
+    {
+        return $this->hasMany(Cotizaciones::class);
     }
+
     /**
-     * Un proveedor pertenece a un expediente
+     * Expediente documental (constancia fiscal, comprobante de domicilio, INE, etc.).
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasOne
      */
-    public function Expediente(){
+    public function Expediente(): HasOne
+    {
         return $this->hasOne(ExpedientesProveedores::class, 'proveedores_id', 'id');
     }
 
-    public function CotizacionesProveedores(){
-        $this->hasMany(CotizacionesProveedores::class);
+    /**
+     * Relación con las cotizaciones enviadas al proveedor.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasMany
+     */
+    public function CotizacionesProveedores(): HasMany
+    {
+        return $this->hasMany(CotizacionesProveedores::class);
     }
 
-    public function contactos(){
+    /**
+     * Contactos comerciales, zonales y de crédito del proveedor.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasMany
+     */
+    public function contactos(): HasMany
+    {
         return $this->hasMany(ProveedorContacto::class, 'proveedor_id', 'id');
     }
 
-    public function productos(){
+    /**
+     * Productos o categorías comerciales asignadas al proveedor.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasMany
+     */
+    public function productos(): HasMany
+    {
         return $this->hasMany(ProveedorProducto::class, 'proveedor_id', 'id');
     }
 
-    public function datosPago()
+    /**
+     * Cuentas bancarias y CLABEs interbancarias para pago a proveedores.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasMany
+     */
+    public function datosPago(): HasMany
     {
         return $this->hasMany(DatosPagoProveedor::class, 'proveedor_id', 'id');
     }
 
     /**
-     * Servicios que le vende a empresas (servicio de TI)
-     * Un proveedor tiene varios servicios
+     * Servicios tecnológicos que presta a la organización.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasMany
      */
-    public function servicios()
+    public function servicios(): HasMany
     {
-        return $this->hasMany(Servicio::class, 'proveedor_id'. 'id');
+        return $this->hasMany(Servicio::class, 'proveedor_id', 'id');
     }
-
-
 }

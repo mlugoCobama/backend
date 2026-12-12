@@ -2,13 +2,19 @@
 
 namespace Modules\Compras\Models;
 
+use App\Traits\Auditable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 // use Modules\Compras\Database\Factories\CatSubcategoriasFactory;
 
+/**
+ * Modelo para subcategorías de refacciones y sistemas automotrices.
+ *
+ */
 class CatSubcategorias extends Model
 {
     use HasFactory;
+    use Auditable;
 
     /**
      * The attributes that are mass assignable.
@@ -28,14 +34,16 @@ class CatSubcategorias extends Model
      */
 
     /**
-     * Una subcategoria pertenece a una categoria
+     * Sistema automotriz al que pertenece la subcategoría.
+     *
      */
     public function categoria(){
        return $this->belongsTo(CatSistemasAuto::class, 'com_categoria_id', 'id');
     }
 
     /**
-     * Una subcategoria si tiene muchos productos
+     * Productos activos asociados a la subcategoría.
+     *
      */
     public function productosActivos(){
        return $this->hasMany(Productos::class, 'com_subcategoria_id', 'id')->where('activo', 1);

@@ -43,7 +43,7 @@ class SolicitudesComprasResource extends JsonResource
             'usuario_destino' => $usuarioDestino['nombre_completo'],
             'usuario_destino_id' => $this->usuario_destino,
             'intercompania' => $this->intercompania ?? $this->empresa,
-            'empresa' => $this->c_c > 0 ?  $this->setAgenciaName($this->intercompania?? $this->empresa)  :  $this->setEmpresaName($this->intercompania ?? $this->empresa),
+            'empresa' => $this->c_c > 0 ?  $this->setAgenciaName($this->intercompania ?? $this->empresa)  :  $this->setEmpresaName($this->intercompania ?? $this->empresa),
             'usuario_solicita' => $usuarioSolicita['nombre_completo'],
             'usuario_solicita_id' => $this->usuario_solicita,
             'estatus' => $this->estatus,
@@ -127,6 +127,7 @@ class SolicitudesComprasResource extends JsonResource
     {
         $label = ($gg == 1  && $admin == 1 && $tipo == 2 ) ? "ESP. AUT. MACRO" : "ESP. AUT. PLANTA";
         $label2 = ($gg == 1 && $admin == 1  && $macro == 0 && $tipo == 2) ? "ESP. AUT. MACRO" : "EN COTIZACIÓN";
+
         $estados = [
 
             1 => ['estado' => $label,                   'claseEstado' => 'badge-soft-info'],

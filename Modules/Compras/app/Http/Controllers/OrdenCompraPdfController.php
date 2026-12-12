@@ -6,15 +6,21 @@ use App\Http\Controllers\Controller;
 use Illuminate\Support\Facades\DB;
 use setasign\Fpdi\Fpdi;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
 use SebastianBergmann\Diff\Line;
 
+/**
+ * Controlador para la generación y renderizado dinámico del formato PDF institucional de órdenes de compra.
+ */
 class OrdenCompraPdfController extends Controller
 {
-    /** *********************************************************************
-    * Código que genera el formato de orden de compra
-    ***********************************************************************/
-
-        public function OrdenCompraFormatoInterno($data)
+    /**
+     * Genera el contenido binario del PDF de la orden de compra con plantilla oficial, paginación y cálculos de IVA.
+     *
+     * @param array $data Conjunto de datos que incluye solicitud, cotización, proveedor y firmas
+     * @return string Contenido binario del documento PDF generado
+     */
+    public function OrdenCompraFormatoInterno($data)
         {
             //JSON de donde se obtienen los datos de facturacion
             $content = File::get(base_path('dataEntregas.json'));
@@ -38,10 +44,9 @@ class OrdenCompraPdfController extends Controller
             $alturasFilas = [];
             $totalPaginas = 1;
             $ySimulado = $yInicioTabla;
-
             foreach ($data['detallesCotizacion'] as $detalle) {
-                $descripcion = $detalle->detalle_solicitud->descripcion;
-                $observaciones = $detalle->detalle_solicitud->observaciones;
+                $descripcion = $detalle->detalleConfirmado->descripcion;
+                $observaciones = $detalle->detalleConfirmado->observaciones;
 
                 // Calcular altura aproximada basada en longitud de texto
                 $lineasDescripcion = max(1, ceil(strlen($descripcion) / 40)); // ~45 caracteres por línea
@@ -99,17 +104,17 @@ class OrdenCompraPdfController extends Controller
                 }
 
                 // Datos
-                $cantidad = $detalle->detalle_solicitud->cantidad;
+                $cantidad = $detalle->detalleConfirmado->cantidad;
                 $precio_unitario = $detalle->importe_unitario;
-                $tipo = $detalle->detalle_solicitud->unidadMedida->nombre;
-                $descripcion =  str_replace("•", "-", $detalle->detalle_solicitud->descripcion);
-                $observaciones =  str_replace("•", "-", $detalle->detalle_solicitud->observaciones);
+                $tipo = $detalle->detalleConfirmado->unidadMedida->nombre;
+                $descripcion =  str_replace("•", "-", $detalle->detalleConfirmado->descripcion);
+                $observaciones =  str_replace("•", "-", $detalle->detalleConfirmado->observaciones);
                 $eco = '';
 
-                $detalleAutotanque = $detalle->detalle_solicitud->DetalleAutotanque;
+                $detalleAutotanque = $detalle->detalleConfirmado->DetalleAutotanque;
 
                 if (!empty($detalleAutotanque)) {
-                    $vehciulo = $detalle->detalle_solicitud->DetalleAutotanque->DatosVehiculo;
+                    $vehciulo = $detalle->detalleConfirmado->DetalleAutotanque->DatosVehiculo;
                     $eco = "ECO: " . $vehciulo->nro_economico . ' '. $vehciulo->marca .' '. $vehciulo->no_serie ;
                 }
 
@@ -172,6 +177,18 @@ class OrdenCompraPdfController extends Controller
             return $pdf->Output('S');
         }
 
+        /**
+         * Imprime el encabezado y datos de entrega/facturación en la página actual del PDF.
+         *
+         * @param \setasign\Fpdi\Fpdi $pdf
+         * @param array $data
+         * @param array $dataFacturacion
+         * @param array $dataEntrega
+         * @param array|null $dataCC
+         * @param int $paginaActual
+         * @param int $totalPaginas
+         * @return void
+         */
         private function agregarEncabezado($pdf, $data, $dataFacturacion, $dataEntrega, $dataCC, $paginaActual, $totalPaginas)
         {
             $pdf->SetTextColor(0, 0, 0);
@@ -331,6 +348,12 @@ class OrdenCompraPdfController extends Controller
             // }
         }
 
+        /**
+         * Imprime marcas de totales intermedios en páginas continuadas.
+         *
+         * @param \setasign\Fpdi\Fpdi $pdf
+         * @return void
+         */
         private function agregarTotalesIntermedio($pdf)
         {
             $pdf->SetFont('Arial', 'B', 5.5);
@@ -384,6 +407,13 @@ class OrdenCompraPdfController extends Controller
             $pdf->Cell(26, 2.5, " - - - - - - - - - - - ", 0, '0', $align = 'R');
         }
 
+        /**
+         * Imprime los totales finales (subtotal, IVA, total) y firmas en la última página.
+         *
+         * @param \setasign\Fpdi\Fpdi $pdf
+         * @param float|int $totalImporte
+         * @return void
+         */
         private function agregarTotalesFinales($pdf, $totalImporte)
         {
             $pdf->SetFont('Arial', 'B', 6);
@@ -455,6 +485,12 @@ class OrdenCompraPdfController extends Controller
             $pdf->Cell(26, 2.5, "$ " . number_format($total, 2), 0, '0', $align = 'R');
         }
 
+        /**
+         * Obtiene el nombre de la empresa a partir de su ID intercompañía en el sistema GLPI/Intranet.
+         *
+         * @param int $intercompania
+         * @return string
+         */
         private function setEmpresaName($intercompania)
         {
             $empresasCache = [];
@@ -467,6 +503,12 @@ class OrdenCompraPdfController extends Controller
             return $empresasCache[$intercompania] ?? 'Empresa fuera del catalogo';
         }
 
+        /**
+         * Sanitiza y formatea texto para imprimir en celdas FPDF (acentos y saltos de línea).
+         *
+         * @param string|null $texto
+         * @return string
+         */
         function formatearCadena($texto) {
 
             $texto = str_replace(["\r\n", "\n", "\r", "•"], ' ', $texto);

@@ -8,10 +8,14 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Modules\Compras\Models\CatTiposMantenimiento;
 
+/**
+ * Controlador para la consulta del catálogo de tipos de mantenimiento (preventivo, correctivo, infraestructura).
+ */
 class CatTiposMantenimientoController extends Controller
 {
     /**
-     * Display a listing of the resource.
+     * Obtiene los tipos de mantenimiento predeterminados para macrotaller (tipo 2).
+     *
      */
     public function index()
     {
@@ -23,9 +27,13 @@ class CatTiposMantenimientoController extends Controller
         ]);
     }
 
+    /**
+     * Obtiene los tipos de mantenimiento asociados al módulo de infraestructura.
+     *
+     */
     public function tiposMantenimientoInfra()
     {
-        $data = CatTiposMantenimiento::where('tipo', 2)->get();
+        $data = CatTiposMantenimiento::where('tipo', 3)->get();
         return response()->json([
             'satatus' => 'success',
             'message' => 'Conulta realizada correctamente',
@@ -50,7 +58,9 @@ class CatTiposMantenimientoController extends Controller
     }
 
     /**
-     * Show the specified resource.
+     * Obtiene los tipos de mantenimiento filtrados por el tipo de solicitud proporcionado.
+     *
+     * @param int|string $id Tipo de solicitud / catálogo
      */
     public function show($id)
     {
