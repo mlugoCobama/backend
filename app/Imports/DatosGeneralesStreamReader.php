@@ -27,11 +27,11 @@ class DatosGeneralesStreamReader
         $permisos = [];
         $controlGeneral = [];
 
-        $options = new Options();
-        // Mantiene la numeración real de filas aunque haya filas vacías
-        // $options->SHOULD_PRESERVE_EMPTY_ROWS = true;
+        $options = new Options(
+                SHOULD_PRESERVE_EMPTY_ROWS: true,
+            );
 
-        $reader = new Reader($options);
+            $reader = new Reader($options);
         $reader->open($path);
 
         try {
