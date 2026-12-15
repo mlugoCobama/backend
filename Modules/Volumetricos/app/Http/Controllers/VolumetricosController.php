@@ -475,9 +475,9 @@ public function descargarPdf($id)
     $pdf = $this->reporteVolumetricoPdfService
         ->generarReportePdfFromJson($data);
 
-    return $pdf->download(
-        'reporte-volumetrico' . '.pdf'
-    );
+        return $pdf->download(
+            'reporte-volumetrico' . '.pdf'
+        );
 
     }
 }

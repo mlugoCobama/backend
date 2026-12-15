@@ -3,10 +3,8 @@
 namespace Modules\Volumetricos\Http\Controllers;
 
 use App\Http\Controllers\Controller;
-use GrahamCampbell\ResultType\Success;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Storage;
 use Modules\Volumetricos\Models\AcusesReporte;
 use Modules\Volumetricos\Models\ReporteVolumen;

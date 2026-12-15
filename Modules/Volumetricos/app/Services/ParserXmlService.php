@@ -2,8 +2,8 @@
 
 namespace Modules\Volumetricos\Services;
 
-use App\Imports\VolumetricosImport;
-use Maatwebsite\Excel\Facades\Excel;
+use App\Imports\DatosGeneralesStreamReader;
+use App\Imports\MovimientosStreamReader;
 use DOMDocument;
 use DOMElement;
 
@@ -27,18 +27,21 @@ class ParserXmlService
 
     public function generateXml($file): string
     {
-        $import = new VolumetricosImport();
-        Excel::import($import, $file);
+        $path = is_string($file) ? $file : $file->getRealPath();
 
-        // 1. Extraemos los datos base (igual que en el parser de JSON)
-        $general        = $import->generalImport->data;
-        $permisos       = $import->permisosImport->data;
-        $controlGeneral = $import->controlGeneralImport->data;
+        // 1. Extraemos los datos base con OpenSpout
+        $base           = (new DatosGeneralesStreamReader())->read($path);
+        $general        = $base['general'];
+        $permisos       = $base['permisos'];
+        $controlGeneral = $base['controlGeneral'];
+        unset($base);
 
-        $recepcionesConsolidadas = $import->getTodasLasRecepciones();
-        $entregasConsolidadas    = $import->getTodasLasEntregas();
+        $movimientos             = (new MovimientosStreamReader())->readConsolidado($path);
+        $recepcionesConsolidadas = $movimientos['recepciones'];
+        $entregasConsolidadas    = $movimientos['entregas'];
+        unset($movimientos);
 
-        $existencias = (float)$controlGeneral['ExistenciasMesInmediatoAnterior'];
+        $existencias = (float) ($controlGeneral['ExistenciasMesInmediatoAnterior'] ?? 0);
 
         // 2. Preparamos el documento y la raíz
         $doc = new DOMDocument('1.0', 'UTF-8');
