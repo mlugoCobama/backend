@@ -5,17 +5,12 @@ namespace Modules\Volumetricos\Services;
 use App\Imports\DatosGeneralesStreamReader;
 use App\Imports\MovimientosStreamReader;
 use Carbon\Carbon;
-use Maatwebsite\Excel\Facades\Excel;
 use Illuminate\Support\Facades\Log;
 
 class ParserJsonService
 {
 
     public function generateJson($file){
-
-            // $import = new VolumetricosImport();
-            // Excel::import($import, $file);
-
             $uuidInvalidos = [];
             $path = is_string($file) ? $file : $file->getRealPath();
 
@@ -24,10 +19,6 @@ class ParserJsonService
             $permisos       = $base['permisos'];
             $controlGeneral = $base['controlGeneral'];
             unset($base);
-            // 1. Extraemos los datos base
-            // $general = $import->generalImport->data;
-            // $permisos =  $import->permisosImport->data;
-            // $controlGeneral = $import->controlGeneralImport->data;
 
             $nombresRecepciones = ['Recpciones Nacionales Mismo Mes', 'Recepciones Costo $0.0', 'Recpciones Extranjero Mismo Mes', 'Recepcs Compra Anticpada +1 mes', 'Recepcs Compra Crédito +1 mes'];
             $nombresEntregas    = ['Entregas Mismo Mes CDFI Indvdl', 'Entregas Mismo Mes CFDI Global', 'Entregas Costo $0.0', 'Entregas Crédito +1 mes', 'Entregas Compra Antcipda +1 mes'];
@@ -37,8 +28,6 @@ class ParserJsonService
             $recepcionesConsolidadas = array_merge(...array_values(array_intersect_key($datos, array_flip($nombresRecepciones))));
             $entregasConsolidadas    = array_merge(...array_values(array_intersect_key($datos, array_flip($nombresEntregas))));
             Log::info('Termino extraccion de informacion');
-            // $totalDocsEntregas = $import->getTotalPorHojaEntregas();
-            // $totalDocsRecepciones = $import->getTotalPorHojaRecepciones();
 
             $existencias = $controlGeneral['ExistenciasMesInmediatoAnterior'] ?? 0;
             $nodoProducto = $this->buildProductoNode($permisos['ClaveProducto'], $existencias , $permisos['FechaYHoraReporteMes'], $recepcionesConsolidadas, $entregasConsolidadas,  $permisos['ComposDePropanoEnGasLP'],$permisos['ComposDeButanoEnGasLP'], $uuidInvalidos );

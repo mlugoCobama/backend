@@ -91,7 +91,7 @@ class VolumetricosController extends Controller
             : json_encode($contenido, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
 
         $rutaJson = $this->fileService->almacenarContenido(
-            $jsonTexto,
+            $jsonTexto['json'],
             $request->empresa,
             $request->tipo,
            $this->parserFecha($request->fecha_reporte) ,
