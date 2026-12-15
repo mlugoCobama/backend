@@ -3,18 +3,15 @@
 namespace Modules\Compras\Http\Controllers;
 
 use App\Enums\Pagos\EstatusCorte;
-use App\Enums\Pagos\FrecuenciaPago;
-use App\Enums\Pagos\OrigenModulo;
-use App\Enums\Pagos\PrioridadPago;
-use App\Enums\Pagos\TipoInstrumentoPago;
 use App\Http\Controllers\Controller;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Modules\Compras\Http\Requests\StoreCortePagoRequest;
+use Modules\Compras\Http\Requests\StoreSolicitudPagoRequest;
 use Modules\Compras\Services\PagosCorteService;
 use Modules\Compras\Transformers\PagCorteResource;
 use Modules\Compras\Transformers\RequisicionPagoResource;
@@ -67,24 +64,11 @@ class RequisicionesPagosController extends Controller
      * @param Request $request
      * @return JsonResponse
      */
-    public function store(Request $request): JsonResponse
+    public function store(StoreCortePagoRequest $request): JsonResponse
     {
-        $validated = $request->validate([
-            'empresa'                       => ['required', 'max:100'],
-            'fecha_programada_pago'         => ['required', 'date'],
-            'institucion_financiera_pago'   => ['nullable', 'string', 'max:150'],
-            'cuenta_contable_pago'          => ['nullable', 'string', 'max:100'],
-            'observaciones_tesoreria'       => ['nullable', 'string'],
-            'partidas'                      => ['required', 'array', 'min:1'],
-            'partidas.*.obligacion_id'      => ['required', 'integer', 'distinct', 'exists:pag_obligaciones,id'],
-            'partidas.*.monto_a_pagar'      => ['required', 'numeric', 'gt:0'],
-            'partidas.*.prioridad_corte'    => ['nullable', 'integer', Rule::enum(PrioridadPago::class)],
-            'partidas.*.observaciones_pago' => ['nullable', 'string'],
-        ]);
-
         try {
             $usuarioId = (int) $request->user()->id;
-            $corte = $this->reqPagosService->crearCorte($validated, $usuarioId);
+            $corte = $this->reqPagosService->crearCorte($request->validated(), $usuarioId);
 
             return response()->json([
                 'status'  => 'success',
@@ -110,7 +94,61 @@ class RequisicionesPagosController extends Controller
         }
     }
 
+
+
     /**
+     * Muestra un corte de pago específico con sus detalles, obligaciones y firmas.
+     *
+     * @param int|string $id ID del corte de pago
+     * @return JsonResponse
+     */
+    public function show($id): JsonResponse
+    {
+        $corte = $this->reqPagosService->obtenerCortePorId((int) $id);
+
+        if (!$corte) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Corte de pago no encontrado.',
+                'data'    => null,
+            ], 404);
+        }
+
+        return response()->json([
+            'status'  => 'success',
+            'message' => 'Corte de pago recuperado correctamente',
+            'data'    => new PagCorteResource($corte),
+        ]);
+    }
+
+
+
+    /**
+     * Show the form for editing the specified resource.
+     */
+    public function edit($id)
+    {
+        return view('compras::edit');
+    }
+
+    /**
+     * Update the specified resource in storage.
+     */
+    public function update(Request $request, $id)
+    {
+        //
+    }
+
+    /**
+     * Remove the specified resource from storage.
+     */
+    public function destroy($id)
+    {
+        //
+    }
+
+
+        /**
      * Crea una solicitud de pago directa por lote (una o varias facturas/gastos) con folio consecutivo SP-0000X.
      *
      * Acepta multipart/form-data con `partidas[i][...]` o un campo JSON `data` con archivos `factura_pdf_i` / `factura_xml_i`.
@@ -118,92 +156,17 @@ class RequisicionesPagosController extends Controller
      * @param Request $request
      * @return JsonResponse
      */
-    public function storeSolicitudPago(Request $request): JsonResponse
+    public function storeSolicitudPago(StoreSolicitudPagoRequest $request): JsonResponse
     {
-        $payload = $request->has('data') && is_string($request->input('data'))
-            ? (json_decode($request->input('data'), true) ?? [])
-            : $request->all();
-
-        $empresaGlobal = $payload['intercompania'] ?? $payload['empresa'] ?? null;
-        $observacionesGenerales = $payload['observaciones_generales'] ?? $payload['comentario'] ?? null;
-
-        if (isset($payload['partidas']) && is_array($payload['partidas'])) {
-            $partidas = array_values($payload['partidas']);
-        } elseif (isset($payload['descripcion'])) {
-            $partidas = [$payload];
-        } else {
-            $partidas = [];
-        }
-
-        foreach ($partidas as $index => $partida) {
-            if (!isset($partida['factura_pdf']) || !($partida['factura_pdf'] instanceof \Illuminate\Http\UploadedFile)) {
-                $pdfFile = $request->file("partidas.{$index}.factura_pdf")
-                    ?? $request->file("factura_pdf_{$index}")
-                    ?? ($index === 0 ? $request->file('factura_pdf') : null);
-                $partidas[$index]['factura_pdf'] = $pdfFile;
-            }
-
-            if (!isset($partida['factura_xml']) || !($partida['factura_xml'] instanceof \Illuminate\Http\UploadedFile)) {
-                $xmlFile = $request->file("partidas.{$index}.factura_xml")
-                    ?? $request->file("factura_xml_{$index}")
-                    ?? ($index === 0 ? $request->file('factura_xml') : null);
-                $partidas[$index]['factura_xml'] = $xmlFile;
-            }
-        }
-
-        $validator = Validator::make(
-            [
-                'intercompania'           => $empresaGlobal,
-                'observaciones_generales' => $observacionesGenerales,
-                'partidas'                => $partidas,
-            ],
-            [
-                'intercompania'                    => ['nullable', 'max:100'],
-                'observaciones_generales'          => ['nullable', 'string'],
-                'partidas'                         => ['required', 'array', 'min:1'],
-                'partidas.*.intercompania'         => ['nullable', 'max:100'],
-                'partidas.*.empresa'               => ['nullable', 'max:100'],
-                'partidas.*.origen_modulo'         => ['nullable', 'integer', Rule::enum(OrigenModulo::class)],
-                'partidas.*.descripcion'           => ['required', 'string', 'max:500'],
-                'partidas.*.beneficiario'          => ['nullable', 'string', 'max:200'],
-                'partidas.*.rfc_beneficiario'      => ['nullable', 'string', 'max:20'],
-                'partidas.*.proveedor_id'          => ['nullable', 'integer'],
-                'partidas.*.banco'                 => ['nullable', 'string', 'max:100'],
-                'partidas.*.cuenta'                => ['nullable', 'string', 'max:50'],
-                'partidas.*.cuenta_clabe'          => ['nullable', 'string', 'max:50'],
-                'partidas.*.convenio'              => ['nullable', 'string', 'max:50'],
-                'partidas.*.linea_captura'         => ['nullable', 'string', 'max:100'],
-                'partidas.*.cuenta_contable'       => ['nullable', 'string', 'max:120'],
-                'partidas.*.importe'               => ['nullable', 'numeric', 'gt:0'],
-                'partidas.*.monto_total'           => ['nullable', 'numeric', 'gt:0'],
-                'partidas.*.metodo_pago'           => ['nullable', 'string', Rule::in(['PUE', 'PPD'])],
-                'partidas.*.frecuencia_pago'       => ['nullable', 'integer', Rule::enum(FrecuenciaPago::class)],
-                'partidas.*.prioridad'             => ['nullable', 'integer', Rule::enum(PrioridadPago::class)],
-                'partidas.*.tipo_instrumento'      => ['nullable', 'integer', Rule::enum(TipoInstrumentoPago::class)],
-                'partidas.*.fecha_vencimiento'     => ['nullable', 'date'],
-                'partidas.*.permite_pago_parcial'  => ['nullable'],
-                'partidas.*.es_recuperable'        => ['nullable'],
-                'partidas.*.comentario'            => ['nullable', 'string'],
-                'partidas.*.factura_pdf'           => ['nullable', 'file', 'mimes:pdf'],
-                'partidas.*.factura_xml'           => ['nullable', 'file', 'extensions:xml'],
-            ]
-        );
-
-        if ($validator->fails()) {
-            return response()->json([
-                'status'  => 'error',
-                'message' => $validator->errors()->first() ?? 'Error de validación en la solicitud de pago.',
-                'errors'  => $validator->errors(),
-            ], 422);
-        }
-
         try {
             $usuarioId = (int) $request->user()->id;
+            $validated = $request->validated();
+
             $resultado = $this->reqPagosService->crearSolicitudPagoLote(
-                $partidas,
-                $empresaGlobal,
+                $validated['partidas'],
+                $validated['intercompania'] ?? null,
                 $usuarioId,
-                $observacionesGenerales
+                $validated['observaciones_generales'] ?? null
             );
 
             return response()->json([
@@ -260,32 +223,7 @@ class RequisicionesPagosController extends Controller
         ]);
     }
 
-    /**
-     * Muestra un corte de pago específico con sus detalles, obligaciones y firmas.
-     *
-     * @param int|string $id ID del corte de pago
-     * @return JsonResponse
-     */
-    public function show($id): JsonResponse
-    {
-        $corte = $this->reqPagosService->obtenerCortePorId((int) $id);
-
-        if (!$corte) {
-            return response()->json([
-                'status'  => 'error',
-                'message' => 'Corte de pago no encontrado.',
-                'data'    => null,
-            ], 404);
-        }
-
-        return response()->json([
-            'status'  => 'success',
-            'message' => 'Corte de pago recuperado correctamente',
-            'data'    => new PagCorteResource($corte),
-        ]);
-    }
-
-    /**
+        /**
      * Rechaza/cancela una obligación de pago registrando el motivo y recalculando cortes activos si aplica.
      *
      * @param Request $request
@@ -606,29 +544,5 @@ class RequisicionesPagosController extends Controller
                 'message' => 'Error al registrar los pagos del corte: ' . $e->getMessage(),
             ], 500);
         }
-    }
-
-    /**
-     * Show the form for editing the specified resource.
-     */
-    public function edit($id)
-    {
-        return view('compras::edit');
-    }
-
-    /**
-     * Update the specified resource in storage.
-     */
-    public function update(Request $request, $id)
-    {
-        //
-    }
-
-    /**
-     * Remove the specified resource from storage.
-     */
-    public function destroy($id)
-    {
-        //
     }
 }

@@ -386,4 +386,27 @@ class ParserJsonService
             $uuid
         ) === 1;
     }
+
+    public static function encodeJson(array $data): string
+    {
+        $json = json_encode(
+            $data,
+            JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR
+        );
+
+        // Campos que deben salir siempre con 4 decimales
+        $campos = implode('|', [
+            'ValorNumerico',
+            'VolumenExistenciasMes',
+            'PrecioVentaOCompraOContrap',
+            'ImporteTotalRecepcionesMensual',
+            'ImporteTotalEntregasMes',
+        ]);
+
+        return preg_replace_callback(
+            '/("(?:' . $campos . ')":\s*)(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/',
+            fn (array $m) => $m[1] . number_format((float) $m[2], 4, '.', ''),
+            $json
+        );
+    }
 }

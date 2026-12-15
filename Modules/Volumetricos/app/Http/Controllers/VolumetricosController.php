@@ -3,11 +3,8 @@
 namespace Modules\Volumetricos\Http\Controllers;
 
 use App\Http\Controllers\Controller;
-use Carbon\Carbon;
 use DateTime;
-use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Modules\Volumetricos\Models\ReporteVolumen;
@@ -64,12 +61,12 @@ class VolumetricosController extends Controller
     public function store(Request $request)
     {
        $request->validate([
-        'empresa' => 'required',
-        'archivo' => 'required|file',
-        'tipo' => 'required',
-        'descripcion' => 'required',
-        'fecha_reporte' => 'required|date',
-    ]);
+            'empresa' => 'required',
+            'archivo' => 'required|file',
+            'tipo' => 'required',
+            'descripcion' => 'required',
+            'fecha_reporte' => 'required|date',
+        ]);
 
     $archivo = $request->file('archivo');
     $extension = strtolower($archivo->getClientOriginalExtension());

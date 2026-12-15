@@ -49,6 +49,7 @@ class PagCorteDetalleResource extends JsonResource
             'estatusLinea'       => $this->estatus_linea?->value,
             'referenciaBancaria' => $this->referencia_bancaria,
             'fechaPagoReal'      => $this->fecha_pago_real?->format('Y-m-d H:i:s'),
+            'recuperable'        => $obligacion?->es_recuperable,
         ];
     }
 
