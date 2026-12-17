@@ -114,7 +114,7 @@ class ParserJsonService
         $colRecepciones = collect($filasRecepcionesExcel);
 
         $complementosRecepciones = $colRecepciones->map(function ($item) use ($unidadMedida, &$uuidInvalidos) {
-            return self::buildComplementoItem($item, $unidadMedida, $uuidInvalidos);
+            return self::buildComplementoItem($item, $unidadMedida, $uuidInvalidos, 'recepcion');
         })->values()->toArray();
 
         $totalDocsRecepciones = $colRecepciones->filter(function ($item) {
@@ -138,7 +138,7 @@ class ParserJsonService
         $colEntregas = collect($filasEntregasExcel);
 
         $complementosEntregas = $colEntregas->map(function ($item) use ($unidadMedida, &$uuidInvalidos) {
-            return self::buildComplementoItem($item, $unidadMedida, $uuidInvalidos);
+            return self::buildComplementoItem($item, $unidadMedida, $uuidInvalidos, 'entrega');
         })->values()->toArray();
 
         $totalDocsEntregas = $colEntregas->filter(function ($item) {
@@ -185,8 +185,14 @@ class ParserJsonService
             "ComposDeButanoEnGasLP" => $butano,
         ];
     }
-    private static function buildComplementoItem( array $item, string $unidadMedida,  array &$uuidInvalidos): array {
 
+
+    private static function buildComplementoItem(
+    array $item,
+    string $unidadMedida,
+    array &$uuidInvalidos,
+    string $tipoMovimiento // 'recepcion' | 'entrega'
+    ): array {
         $claveInstalacion = $item['ClaveInstalacion'] ?? '';
         $prefijo = strtoupper(trim(strstr($claveInstalacion, '-', true) ?: $claveInstalacion));
         $tipoComplemento = self::setTipoComplemento($prefijo);
@@ -199,53 +205,66 @@ class ParserJsonService
         }
 
         if ($cfdi !== '') {
-            $nombre = trim(
-                (string)($item['NombreClienteOProveedor'] ?? '')
-            );
+            $nombre = trim((string)($item['NombreClienteOProveedor'] ?? ''));
 
             if (strtoupper($nombre) === 'VENTA AL PUBLICO EN GENERAL') {
                 $nombre = 'Público en General';
             }
-            return [
 
+            $tipoCfdi = trim((string)($item['TipoCFDI'] ?? 'Ingreso'));
+            $precioBase = (float) self::formatVolumen($item['PrecioVentaOCompraOContrap'] ?? 0);
+
+            $cfdiNode = [
+                'Cfdi'     => $cfdi,
+                'TipoCfdi' => $tipoCfdi,
+            ];
+
+            // Solo agregamos precios cuando no es Traslado
+            if (strcasecmp($tipoCfdi, 'Traslado') !== 0) {
+                if ($tipoComplemento === 'Expendio') {
+                    if ($tipoMovimiento === 'recepcion') {
+                        $cfdiNode['PrecioDeVentaAlPublico'] = (float) self::formatVolumen(0);
+                        $cfdiNode['PrecioCompra'] = (float) self::formatVolumen(
+                            $item['PrecioCompra'] ?? $precioBase
+                        );
+                        $cfdiNode['PrecioVenta'] =(float) self::formatVolumen(0);
+                    } else {
+                        $cfdiNode['PrecioCompra'] = (float) self::formatVolumen(0);
+                        $cfdiNode['PrecioDeVentaAlPublico'] = (float) self::formatVolumen(
+                            $item['PrecioDeVentaAlPublico'] ?? $precioBase
+                        );
+                        $cfdiNode['PrecioVenta'] = (float) self::formatVolumen($precioBase / $item['VolumenDocumentado']);
+                    }
+                } else {
+                    // DIS, PDD (Distribucion), CMN (Comercializacion), etc.
+                    $cfdiNode['PrecioVentaOCompraOContrap'] = $precioBase;
+                }
+            }
+
+            $cfdiNode['FechaYHoraTransaccion'] = (string)($item['FechaYHoraTransaccion'] ?? '');
+            $cfdiNode['VolumenDocumentado'] = [
+                'ValorNumerico'  => (float) round($item['VolumenDocumentado'] ?? 0, 4),
+                'UnidadDeMedida' => $unidadMedida,
+            ];
+
+            return [
                 'TipoComplemento' => $tipoComplemento,
                 'Nacional' => [
                     [
-                        'RfcClienteOProveedor' => (string)($item['RfcClienteOProveedor'] ?? ''),
-
-                        'NombreClienteOProveedor' => (string)($nombre),
-
-                        'CFDIs' => [
-                            [
-                                'Cfdi' => $cfdi,
-                                'TipoCfdi' => (string)($item['TipoCFDI'] ?? 'Ingreso'),
-
-                                'PrecioVentaOCompraOContrap' => (float)( self::formatVolumen($item['PrecioVentaOCompraOContrap'] ?? 0)),
-                                'FechaYHoraTransaccion' => (string)($item['FechaYHoraTransaccion'] ?? ''),
-                                'VolumenDocumentado' => [
-                                    'ValorNumerico' => (float) round($item['VolumenDocumentado'] ?? 0, 4),
-                                    'UnidadDeMedida' => $unidadMedida,
-                                ],
-                            ]
-                        ]
-                    ]
-                ]
+                        'RfcClienteOProveedor'    => (string)($item['RfcClienteOProveedor'] ?? ''),
+                        'NombreClienteOProveedor' => $nombre,
+                        'CFDIs'                   => [$cfdiNode],
+                    ],
+                ],
             ];
         }
 
         return [
             'TipoComplemento' => $tipoComplemento,
             'Aclaracion' => $aclaracion .
-                                '. Volumen: ' .
-                                self::formatVolumen($item['VolumenDocumentado'] ?? 0) .
-                                ' Litros',
-            // 'VolumenDocumentado' => [
-            //     'ValorNumerico' =>
-            //         ,
-
-            //     'UnidadDeMedida' =>
-            //         $unidadMedida,
-            // ],
+                '. Volumen: ' .
+                self::formatVolumen($item['VolumenDocumentado'] ?? 0) .
+                ' Litros',
         ];
     }
 
@@ -366,12 +385,13 @@ class ParserJsonService
         return $bitacora;
     }
 
-    private static function setTipoComplemento($tipoComplemento){
+    private static function setTipoComplemento(string $tipoComplemento): string
+    {
         return match ($tipoComplemento) {
-            'EXO' => 'Expendio',
-            'PDD' => 'Distribucion',
-            'CMN' => 'Comercializacion',
-            default  => 'Distribucion'
+            'EXO'        => 'Expendio',
+            'PDD', 'DIS' => 'Distribucion',
+            'CMN'        => 'Comercializacion',
+            default      => 'Distribucion',
         };
     }
 
@@ -396,12 +416,15 @@ class ParserJsonService
 
         // Campos que deben salir siempre con 4 decimales
         $campos = implode('|', [
-            'ValorNumerico',
-            'VolumenExistenciasMes',
-            'PrecioVentaOCompraOContrap',
-            'ImporteTotalRecepcionesMensual',
-            'ImporteTotalEntregasMes',
-        ]);
+        'ValorNumerico',
+        'VolumenExistenciasMes',
+        'PrecioVentaOCompraOContrap',
+        'PrecioCompra',
+        'PrecioDeVentaAlPublico',
+        'PrecioVenta',
+        'ImporteTotalRecepcionesMensual',
+        'ImporteTotalEntregasMes',
+    ]);
 
         return preg_replace_callback(
             '/("(?:' . $campos . ')":\s*)(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/',
