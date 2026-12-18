@@ -18,7 +18,7 @@ public function authorize(): bool
     public function rules(): array
     {
         return [
-            'empresa'                       => ['required', 'string', 'max:100'],
+            'empresa'                       => ['required', 'max:100'],
             'fecha_programada_pago'         => ['required', 'date'],
             'institucion_financiera_pago'   => ['nullable', 'string', 'max:150'],
             'cuenta_contable_pago'          => ['nullable', 'string', 'max:100'],
