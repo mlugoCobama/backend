@@ -12,14 +12,17 @@ class ConcentradoResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
-        $comFactura = ($this->total ?? 0) * 0.12;
-        $descNomina = $this->desc_nomina ?? 0;
-        $prestaciones = $this->prestaciones ?? 0;
-        $descCasa = $this->desc_c_casa ?? 0;
-        $otrosDescuentos = $this->otros_descuentos ?? 0;
-        $infonavit = $this->infonavit ?? 0;
-        $nomina = $this->nomina ?? 0;
-        $mDispersar = $this->total - $comFactura - ($descNomina + $prestaciones + $descCasa + $otrosDescuentos+ $infonavit) + $nomina;
+        $total = round((float) ($this->total ?? 0), 2);
+        $porFactura = (float) ($this->por_factura ?? 0.12);
+        $comFactura = round($total * $porFactura, 2);
+        $descNomina = round((float) ($this->desc_nomina ?? 0), 2);
+        $prestaciones = round((float) ($this->prestaciones ?? 0), 2);
+        $descCasa = round((float) ($this->desc_c_casa ?? 0), 2);
+        $otrosDescuentos = round((float) ($this->otros_descuentos ?? 0), 2);
+        $infonavit = round((float) ($this->infonavit ?? 0), 2);
+        $nomina = round((float) ($this->nomina ?? 0), 2);
+        $descuentos = round($descNomina + $prestaciones + $descCasa + $otrosDescuentos + $infonavit, 2);
+        $mDispersar = round($total - $comFactura - $descuentos + $nomina, 2);
 
 
         return [
@@ -28,7 +31,7 @@ class ConcentradoResource extends JsonResource
             'nro_vendedor_as' => $this->nro_vendedor_as,
             'agencia' => $this->agencia ?? null,
             'clave' => $this->clave ?? 'D N D',
-            'por_factura' => $this->por_factura ?? 0.12,  
+            'por_factura' => $porFactura,  
             'vendedor' => $this->vendedor, 
             'nuevos' => $this->nuevos, 
             'pend_nuevos' => ($this->nuevos == 0 && $this->pend_nuevos > 0), 

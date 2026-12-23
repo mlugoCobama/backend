@@ -286,7 +286,7 @@ class RequisicionesPagosController extends Controller
     public function autorizarCorte(Request $request, $id): JsonResponse
     {
         $validated = $request->validate([
-            'gerencia' => ['required', 'string', Rule::in(['gerencia_administrativa', 'gerencia_general'])],
+            'gerencia' => ['required', 'string', Rule::in(['gerencia_administrativa', 'gerencia_general', 'contraloria', 'direccion_administrativa'])],
         ]);
 
         try {

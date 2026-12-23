@@ -43,6 +43,7 @@ Route::middleware(['auth:sanctum'])->prefix('compras')->group(function () {
 // Route::prefix('compras')->group(function () {
     Route::resource('CatalogoUnidades', CatUnidadesController::class);
     Route::resource('CatalogoUnidadesMedida', CatUnidadesMedidaController::class);
+    Route::get('Proveedores/datos-pago/{rfc}', [ProveedoresController::class, 'getDatosPagoPorRfc'])->name('Proveedores.getDatosPagoPorRfc');
     Route::resource('Proveedores', ProveedoresController::class);
     Route::resource('SolicitudesCompras', SolicitudesCompraController::class);
     Route::resource('ExpedientesProveedores', ExpedientesProveedoresController::class);
@@ -111,7 +112,7 @@ Route::middleware(['auth:sanctum'])->prefix('compras')->group(function () {
     Route::post('/Cotizaciones/devolver-a-cotizacion/{id}', [CotizacionesController::class, 'devolveraCotizacion'])->name('Cotizaciones.devolveraCotizacion');
     Route::put('/autorizar-cotizacion/{id}',[CotizacionesController::class, 'autorizarCotizacion'])->name('Cotizaciones.autorizarCotizacion');
     Route::post('/autorizar-cotizacion' ,[CotizacionesController::class, 'storeAutorizacionCotizacion'])->name('Cotizaciones.storeAutorizacionCotizacion')->middleware('verify.2fa');
-
+    Route::post('/autorizar-cotizacion-bp' ,[CotizacionesController::class, 'storeAutorizacionCotizacion'])->name('Cotizaciones.storeAutorizacionCotizacion');
 
     Route::post('/solicitar-autorizacion/{id}',[CotizacionesController::class, 'limpiarAutorizaciones'])->name('Cotizaciones.solicitaAutorizacion');
 

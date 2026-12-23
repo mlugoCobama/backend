@@ -28,6 +28,8 @@ protected $table = 'pag_cortes';
         'aplico_id',
         'reviso_id',
         'autorizo_id',
+        'dir_administrativa_id',
+        'contraloria_id'
     ];
 
     protected function casts(): array

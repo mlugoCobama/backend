@@ -565,4 +565,49 @@ class ProveedoresController extends Controller
             'data' => ProveedoresResource::collection($query)
         ]);
     }
+
+    /**
+     * Obtiene el primer dato de pago disponible (banco y CLABE) de un proveedor a partir de su RFC.
+     *
+     * @param  string  $rfc
+     */
+    public function getDatosPagoPorRfc(string $rfc)
+    {
+        $rfcNormalizado = strtoupper(trim($rfc));
+
+        $proveedor = Proveedores::active()
+            ->with(['datosPago' => function ($query) {
+                $query->orderBy('id', 'asc');
+            }])
+            ->whereRaw('UPPER(TRIM(rfc)) = ?', [$rfcNormalizado])
+            ->first();
+
+        if (!$proveedor) {
+            return response()->json([
+                'status' => 'not_found',
+                'message' => 'Proveedor no encontrado para el RFC proporcionado.',
+                'data' => null,
+            ]);
+        }
+
+        $primerDatoPago = $proveedor->datosPago->first(function ($dp) {
+            return !empty(trim((string) $dp->banco)) || !empty(trim((string) $dp->clave_interbancaria));
+        });
+
+        if (!$primerDatoPago) {
+            return response()->json([
+                'status' => 'not_found',
+                'message' => 'El proveedor no cuenta con datos de pago registrados.',
+                'data' => null,
+            ]);
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'data' => [
+                'banco' => $primerDatoPago->banco,
+                'clave_interbancaria' => $primerDatoPago->clave_interbancaria,
+            ],
+        ], 200);
+    }
 }

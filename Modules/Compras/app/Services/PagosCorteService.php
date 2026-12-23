@@ -163,13 +163,27 @@ class PagosCorteService
                     ]);
                 }
                 $corte->autorizo_id = $usuarioId;
+            } elseif ($gerencia === 'contraloria') {
+                if ($corte->contraloria_id !== null) {
+                    throw ValidationException::withMessages([
+                        'gerencia' => 'La Contraloria ya autorizó esta requisición de pago.',
+                    ]);
+                }
+                $corte->contraloria_id = $usuarioId;
+            } elseif ($gerencia === 'direccion_administrativa') {
+                if ($corte->dir_administrativa_id !== null) {
+                    throw ValidationException::withMessages([
+                        'gerencia' => 'La Direccion Administrativa ya autorizó esta requisición de pago.',
+                    ]);
+                }
+                $corte->dir_administrativa_id = $usuarioId;
             } else {
                 throw ValidationException::withMessages([
                     'gerencia' => 'Tipo de gerencia no válido.',
                 ]);
             }
 
-            $corte->estatus = ($corte->reviso_id !== null && $corte->autorizo_id !== null)
+            $corte->estatus = ($corte->reviso_id !== null && $corte->autorizo_id !== null && $corte->dir_administrativa_id !== null && $corte->contraloria_id !== null)
                 ? EstatusCorte::AUTORIZADO->value
                 : EstatusCorte::EN_AUTORIZACION->value;
 

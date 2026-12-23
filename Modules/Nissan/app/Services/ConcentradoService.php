@@ -40,29 +40,51 @@ public function generar($fechaInicio, $fechaFin, $claveCorte, $agencia, $comisio
         }
 
         foreach ($comisiones as $vendedor) {
+            $nuevos          = round((float) ($vendedor['nuevos'] ?? 0), 2);
+            $seminuevos      = round((float) ($vendedor['seminuevos'] ?? 0), 2);
+            $financiamiento  = round((float) ($vendedor['financiamiento'] ?? 0), 2);
+            $seguros         = round((float) ($vendedor['seguros'] ?? 0), 2);
+            $accesorios      = round((float) ($vendedor['accesorios'] ?? 0), 2);
+            $tomaUnidades    = round((float) ($vendedor['toma_unidades'] ?? 0), 2);
+            $otros           = round((float) ($vendedor['otros'] ?? 0), 2);
+
+            // NOTA: Si garantia_extendida y seguro_vf3 deben sumarse por separado al total,
+            // agregarlos aquí junto con el cálculo en tabla-concentrado-comisiones.component.ts.
+            $totalComisiones = round($nuevos + $seminuevos + $financiamiento + $seguros + $accesorios + $tomaUnidades + $otros, 2);
+
+            $porFactura      = (float) ($vendedor['por_factura'] ?? 0.12);
+            $comFactura      = round($totalComisiones * $porFactura, 2);
+            $descNomina      = round((float) ($vendedor['desc_nomina'] ?? 0), 2);
+            $prestaciones    = round((float) ($vendedor['prestaciones'] ?? 0), 2);
+            $otrosDescuentos = round((float) ($vendedor['otros_descuentos'] ?? 0), 2);
+            $descCasa        = round((float) ($vendedor['desc_c_casa'] ?? 0), 2);
+            $infonavit       = round((float) ($vendedor['infonavit'] ?? 0), 2);
+            $nomina          = round((float) ($vendedor['nomina'] ?? 0), 2);
+            $descuentos      = round($descNomina + $prestaciones + $otrosDescuentos + $descCasa + $infonavit, 2);
+            $montoDispersar  = round($totalComisiones - $comFactura - $descuentos + $nomina, 2);
 
             $vendedorCorteId = DB::connection('autos')->table('com_vendedores_corte')->insertGetId([
                 'com_corte_id'          => $corteId,
                 'com_vendedores_id'     => $vendedor['id'],
 
-                'total_nuevos'          => $vendedor['nuevos']          ?? 0,
-                'total_seminuevos'      => $vendedor['seminuevos']      ?? 0,
-                'total_financiamiento'  => $vendedor['financiamiento']  ?? 0,
-                'total_seguros'         => $vendedor['seguros']         ?? 0,
-                'total_accesorios'      => $vendedor['accesorios']      ?? 0,
-                'total_toma_unidad'     => $vendedor['toma_unidades']   ?? 0,
-                'total_otros'           => $vendedor['otros']           ?? 0,
-                'total_comisiones'      => $vendedor['total']           ?? 0,
+                'total_nuevos'          => $nuevos,
+                'total_seminuevos'      => $seminuevos,
+                'total_financiamiento'  => $financiamiento,
+                'total_seguros'         => $seguros,
+                'total_accesorios'      => $accesorios,
+                'total_toma_unidad'     => $tomaUnidades,
+                'total_otros'           => $otros,
+                'total_comisiones'      => $totalComisiones,
 
-                'com_factura'           => $vendedor['comision_factura']   ?? 0,
-                'desc_nomina'           => $vendedor['desc_nomina']        ?? 0,
-                'desc_pretaciones'      => $vendedor['prestaciones']       ?? 0,
-                'des_otros'             => $vendedor['otros_descuentos']   ?? 0,
-                'desc_c_casa'           => $vendedor['desc_c_casa']        ?? 0,
-                'desc_infonavit'        => $vendedor['infonavit']          ?? 0,
-                'nomina'                => $vendedor['nomina']             ?? 0,
-                'monto_dispersar'       => $vendedor['monto_dispersar']    ?? 0,
-                'observaciones'         => $vendedor['observaciones']      ?? '',
+                'com_factura'           => $comFactura,
+                'desc_nomina'           => $descNomina,
+                'desc_pretaciones'      => $prestaciones,
+                'des_otros'             => $otrosDescuentos,
+                'desc_c_casa'           => $descCasa,
+                'desc_infonavit'        => $infonavit,
+                'nomina'                => $nomina,
+                'monto_dispersar'       => $montoDispersar,
+                'observaciones'         => $vendedor['observaciones'] ?? '',
 
                 'created_at' => now()
             ]);

@@ -10,5 +10,6 @@
     "Volumetricos": true,
     "Pld": true,
     "ParqueVehicular": true,
-    "Ubos": true
+    "Ubos": true,
+    "GestionPersonal": true
 }

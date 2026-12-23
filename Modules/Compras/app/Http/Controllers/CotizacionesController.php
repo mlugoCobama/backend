@@ -378,6 +378,7 @@ class CotizacionesController extends Controller
             'solicitudCompra' => 'required',
             'autoriza'        => 'required|in:auto_admin,auto_gg',
             'motivo'          => 'nullable|string',
+            'useOtp'          => 'nullable'
         ]);
 
         $campoAutoriza = $request->autoriza;
@@ -386,7 +387,7 @@ class CotizacionesController extends Controller
         $userId = $request->user()->id;
         $utf = UserTwoFactor::where('external_user_id', $request->user()->id)->first() ?? null;
         $roles = array_filter(array_map('trim', explode(',', $utf->field_access ?? '')),'strlen');
-        $puedeAutorizar = in_array($campoAutoriza, $roles, true);
+        $puedeAutorizar = in_array($campoAutoriza, $roles, true) || $request->useOtp == false;
 
         if(!$puedeAutorizar){
             return response()->json([

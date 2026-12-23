@@ -1,0 +1,11 @@
+{
+    "name": "GestionPersonal",
+    "alias": "gestionpersonal",
+    "description": "",
+    "keywords": [],
+    "priority": 0,
+    "providers": [
+        "Modules\\GestionPersonal\\Providers\\GestionPersonalServiceProvider"
+    ],
+    "files": []
+}
