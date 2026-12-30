@@ -99,6 +99,8 @@ class DocumentosOrdenesComprasController extends Controller
                     $docsOrdenCompra->subtotal = $factura['subtotal'] ?? null;
                     $docsOrdenCompra->total = $factura['total'] ?? null;
                     $docsOrdenCompra->emisor_rfc = $factura['emisor_rfc'] ?? null;
+                    $docsOrdenCompra->fecha_factura = $factura['fecha'] ?? null;
+                    $docsOrdenCompra->uuid = $factura['uuid'] ?? '';
                     $docsOrdenCompra->save();
 
                     $this->pagosCorteService->vincularFacturaAObligacion($orden, $docsOrdenCompra);
@@ -198,6 +200,8 @@ class DocumentosOrdenesComprasController extends Controller
                     $docsOrdenCompra->subtotal = $factura['subtotal'] ?? null;
                     $docsOrdenCompra->total = $factura['total'] ?? null;
                     $docsOrdenCompra->emisor_rfc = $factura['emisor_rfc'] ?? null;
+                    $docsOrdenCompra->fecha_factura = $factura['fecha'] ?? null;
+                    $docsOrdenCompra->uuid = $factura['uuid'] ?? '';
                     $docsOrdenCompra->save();
 
                     $this->pagosCorteService->vincularFacturaAObligacion($orden, $docsOrdenCompra);

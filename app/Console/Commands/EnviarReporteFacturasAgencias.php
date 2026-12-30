@@ -6,6 +6,7 @@ use App\Exports\FacturasExport;
 use App\Mail\ReporteFacturasAgenciasMail;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
@@ -14,8 +15,8 @@ use Maatwebsite\Excel\Excel as ExcelFormat;
 use Maatwebsite\Excel\Facades\Excel;
 
 /**
- * Comando Artisan para generar individualmente los 4 reportes de facturas por agencia
- * y enviarlos por correo electrónico indicando el periodo consultado.
+ * Comando Artisan para generar los reportes de facturas por agencia
+ * y enviarlos agrupados (TO, CC, BCC) según la configuración en base de datos.
  */
 class EnviarReporteFacturasAgencias extends Command
 {
@@ -29,14 +30,19 @@ class EnviarReporteFacturasAgencias extends Command
         {--fecha_final= : Fecha final del periodo en formato YYYY-MM-DD (opcional)}
         {--periodo= : Periodo mensual en formato YYYY-MM (opcional, alternativa a fecha_inicial/fecha_final)}
         {--formato=excel : Formato de los archivos adjuntos (excel o csv)}
-        {--email=* : Correo(s) destinatario(s) opcionales para sobrescribir los configurados en código}';
+        {--email=* : Correo(s) destinatario(s) opcionales para pruebas (sobrescribe la BD y envía todas las agencias)}';
 
     /**
      * Descripción del comando.
      *
      * @var string
      */
-    protected $description = 'Genera individualmente los 4 reportes de facturas de agencias y los envía por correo electrónico.';
+    protected $description = 'Genera los reportes de facturas de agencias y los envía por correo según la distribución configurada en BD.';
+
+    /**
+     * Identificador de este reporte en la tabla rpt_destinatarios.
+     */
+    private const TIPO_REPORTE = 'facturas_pue_agencias';
 
     /**
      * Catálogo de las 4 agencias activas a reportar.
@@ -48,16 +54,6 @@ class EnviarReporteFacturasAgencias extends Command
         705 => ['slug' => 'nissan_azcapotzalco', 'nombre' => 'Nissan Azcapotzalco'],
         709 => ['slug' => 'nissan_campestre', 'nombre' => 'Nissan Campestre'],
         710 => ['slug' => 'nissan_universidad', 'nombre' => 'Nissan Universidad'],
-    ];
-
-    /**
-     * Destinatarios configurados temporalmente en código.
-     * TODO: Reemplazar posteriormente por consulta a base de datos para envío individual por agencia.
-     *
-     * @var array<int, string>
-     */
-    private const DESTINATARIOS_DEFAULT = [
-        'desarrollo_01@combama.com.mx',
     ];
 
     /**
@@ -80,11 +76,19 @@ class EnviarReporteFacturasAgencias extends Command
             return self::FAILURE;
         }
 
-        $destinatarios = $this->obtenerDestinatarios();
-        if (empty($destinatarios)) {
-            $this->error('No hay correos destinatarios configurados. Agrega correos en DESTINATARIOS_DEFAULT o pásalos con --email=correo@dominio.com.');
+        // Obtener grupos de envío: [ ['agencias' => [...], 'to' => [...], 'cc' => [...], 'bcc' => [...]] ]
+        $distribucion = $this->obtenerDistribucion();
+        if (empty($distribucion)) {
+            $this->error('No hay destinatarios activos configurados en BD ni se pasaron correos con --email.');
             return self::FAILURE;
         }
+
+        $agenciasNecesarias = collect($distribucion)
+            ->pluck('agencias')
+            ->flatten()
+            ->unique()
+            ->values()
+            ->all();
 
         $this->info("Generando reportes de facturas para el periodo: {$periodoLabel} ({$fechaInicial} al {$fechaFinal})");
 
@@ -92,9 +96,16 @@ class EnviarReporteFacturasAgencias extends Command
         $extension = $formato === 'csv' ? 'csv' : 'xlsx';
         $writerType = $formato === 'csv' ? ExcelFormat::CSV : ExcelFormat::XLSX;
         $archivosGenerados = [];
+        $huboErrores = false;
 
         try {
-            foreach (self::AGENCIAS as $companiaId => $agencia) {
+            // Fase 1: Generar cada reporte de forma independiente
+            foreach ($agenciasNecesarias as $companiaId) {
+                if (!isset(self::AGENCIAS[$companiaId])) {
+                    continue;
+                }
+
+                $agencia = self::AGENCIAS[$companiaId];
                 $fileName = sprintf(
                     'Reporte_Facturas_%s_%s_a_%s.%s',
                     $agencia['slug'],
@@ -106,45 +117,176 @@ class EnviarReporteFacturasAgencias extends Command
 
                 $this->line(" - Generando reporte [{$companiaId}] {$agencia['nombre']}...");
 
-                Excel::store(
-                    new FacturasExport([$companiaId], (string)$fechaInicial, (string)$fechaFinal),
-                    $relativePath,
-                    'local',
-                    $writerType
-                );
+                try {
+                    Excel::store(
+                        new FacturasExport([$companiaId], (string) $fechaInicial, (string) $fechaFinal),
+                        $relativePath,
+                        'local',
+                        $writerType
+                    );
 
-                $archivosGenerados[] = [
-                    'id' => $companiaId,
-                    'agencia' => $agencia['nombre'],
-                    'path' => Storage::disk('local')->path($relativePath),
-                    'fileName' => $fileName,
-                ];
+                    $archivosGenerados[$companiaId] = [
+                        'id' => $companiaId,
+                        'agencia' => $agencia['nombre'],
+                        'path' => Storage::disk('local')->path($relativePath),
+                        'fileName' => $fileName,
+                    ];
+                } catch (\Throwable $e) {
+                    $huboErrores = true;
+                    Log::error("Error al generar reporte [{$companiaId}] {$agencia['nombre']}: " . $e->getMessage(), [
+                        'compania_id' => $companiaId,
+                        'agencia' => $agencia['nombre'],
+                        'fecha_inicial' => $fechaInicial,
+                        'fecha_final' => $fechaFinal,
+                        'exception' => $e,
+                    ]);
+                    $this->error("   ✖ Falló la generación de [{$companiaId}] {$agencia['nombre']}: " . $e->getMessage());
+                }
             }
 
-            $this->info('Enviando correo con los ' . count($archivosGenerados) . ' reportes adjuntos a: ' . implode(', ', $destinatarios));
+            // Si no se pudo generar ningún reporte, no hace nada
+            if (empty($archivosGenerados)) {
+                $this->error('No se pudo generar ningún reporte. No se enviarán correos.');
+                return self::FAILURE;
+            }
 
-            Mail::to($destinatarios)->send(
-                new ReporteFacturasAgenciasMail(
+            $enviados = 0;
+
+            foreach ($distribucion as $envio) {
+                $adjuntos = array_values(array_intersect_key(
                     $archivosGenerados,
-                    $fechaInicial,
-                    $fechaFinal,
-                    $periodoLabel
-                )
+                    array_flip($envio['agencias'])
+                ));
+
+                if (empty($adjuntos)) {
+                    $this->warn('Omitiendo envío a ' . implode(', ', $envio['to']) . ': ninguno de sus reportes asignados pudo generarse.');
+                    continue;
+                }
+
+                try {
+                    $nombresAgencias = implode(', ', array_column($adjuntos, 'agencia'));
+                    $detalleDestinatarios = 'TO: ' . implode(', ', $envio['to']);
+                    if (!empty($envio['cc'])) {
+                        $detalleDestinatarios .= ' | CC: ' . implode(', ', $envio['cc']);
+                    }
+                    if (!empty($envio['bcc'])) {
+                        $detalleDestinatarios .= ' | BCC: ' . implode(', ', $envio['bcc']);
+                    }
+
+                    $this->info("Enviando ({$nombresAgencias}) -> {$detalleDestinatarios}");
+
+                    $mail = Mail::to($envio['to']);
+
+                    if (!empty($envio['cc'])) {
+                        $mail->cc($envio['cc']);
+                    }
+
+                    if (!empty($envio['bcc'])) {
+                        $mail->bcc($envio['bcc']);
+                    }
+
+                    $mail->send( new ReporteFacturasAgenciasMail(
+                            $adjuntos, $fechaInicial, $fechaFinal, $periodoLabel
+                        )
+                    );
+
+                    $enviados++;
+                } catch (\Throwable $e) {
+                    $huboErrores = true;
+                    Log::error('Error al enviar reportes de facturas: ' . $e->getMessage(), [
+                        'to' => $envio['to'],
+                        'cc' => $envio['cc'],
+                        'bcc' => $envio['bcc'],
+                        'agencias' => $envio['agencias'],
+                        'fecha_inicial' => $fechaInicial,
+                        'fecha_final' => $fechaFinal,
+                        'exception' => $e,
+                    ]);
+                    $this->error('Falló el envío a ' . implode(', ', $envio['to']) . ': ' . $e->getMessage());
+                }
+            }
+
+            $this->info(
+                'Proceso finalizado. Reportes generados: ' . count($archivosGenerados) . '/' . count($agenciasNecesarias) .
+                ". Correos enviados: {$enviados}/" . count($distribucion) . '.'
             );
 
-            $this->info('Reportes generados y enviados correctamente.');
-            return self::SUCCESS;
-        } catch (\Throwable $e) {
-            Log::error('Error al generar o enviar reportes de facturas por agencia: ' . $e->getMessage(), [
-                'fecha_inicial' => $fechaInicial,
-                'fecha_final' => $fechaFinal,
-                'exception' => $e,
-            ]);
-            $this->error('Ocurrió un error: ' . $e->getMessage());
-            return self::FAILURE;
+            return $huboErrores ? self::FAILURE : self::SUCCESS;
         } finally {
             Storage::disk('local')->deleteDirectory($tempDir);
         }
+    }
+
+    /**
+     * Retorna los envíos configurados en BD (1 fila = 1 correo).
+     *
+     */
+    private function obtenerDistribucion(): array
+    {
+        $todasLasAgencias = array_keys(self::AGENCIAS);
+        $emailsOption = array_values(array_filter((array) $this->option('email')));
+
+        if (!empty($emailsOption)) {
+            return [[
+                'agencias' => $todasLasAgencias,
+                'to' => $emailsOption,
+                'cc' => [],
+                'bcc' => [],
+            ]];
+        }
+
+        $registros = DB::table('rpt_destinatarios')
+            ->select('companias', 'para', 'cc', 'bcc')
+            ->where('tipo_reporte', self::TIPO_REPORTE)
+            ->where('activo', true)
+            ->get();
+
+        $distribucion = [];
+
+        foreach ($registros as $fila) {
+            $to = $this->parsearCorreos($fila->para);
+            if (empty($to)) {
+                continue;
+            }
+
+            $companiasRaw = trim((string) $fila->companias);
+            if ($companiasRaw === '*' || $companiasRaw === '0') {
+                $agencias = $todasLasAgencias;
+            } else {
+                $agencias = collect(explode(',', $companiasRaw))
+                    ->map(fn ($id) => (int) trim($id))
+                    ->filter(fn ($id) => isset(self::AGENCIAS[$id]))
+                    ->unique()->values()->all();
+            }
+
+            if (empty($agencias)) {
+                continue;
+            }
+
+            $distribucion[] = [
+                'agencias' => $agencias,
+                'to' => $to,
+                'cc' => $this->parsearCorreos($fila->cc),
+                'bcc' => $this->parsearCorreos($fila->bcc),
+            ];
+        }
+
+        return $distribucion;
+    }
+
+    /**
+     * Convierte una cadena de correos separados por coma en un arreglo limpio.
+     *
+     */
+    private function parsearCorreos(?string $valor): array
+    {
+        if (empty($valor)) {
+            return [];
+        }
+
+        return array_values(array_filter(
+            array_map('trim', explode(',', $valor))
+        ));
     }
 
     /**
@@ -189,12 +331,11 @@ class EnviarReporteFacturasAgencias extends Command
             $fin = $base->copy()->endOfMonth();
             $label = ucfirst($inicio->locale('es')->translatedFormat('F Y'));
 
-            return [(string) $inicio->format('Y-m-d'),(string) $fin->format('Y-m-d'), $label];
+            return [(string) $inicio->format('Y-m-d'), (string) $fin->format('Y-m-d'), $label];
         }
 
         $hoy = Carbon::now();
 
-        // Regla: dentro de los primeros 5 días del mes se consulta el mes anterior completo.
         if ($hoy->day <= 5) {
             $mesAnterior = $hoy->copy()->subMonthNoOverflow();
             $inicio = $mesAnterior->copy()->startOfMonth();
@@ -227,20 +368,5 @@ class EnviarReporteFacturasAgencias extends Command
         } catch (\Throwable $e) {
             throw new \InvalidArgumentException("Formato de --{$campo} inválido '{$valor}'. Usa YYYY-MM-DD.");
         }
-    }
-
-    /**
-     * Obtiene la lista de destinatarios desde --email o desde la configuración en código.
-     *
-     * @return array<int, string>
-     */
-    private function obtenerDestinatarios(): array
-    {
-        $emailsOption = array_filter((array) $this->option('email'));
-        if (!empty($emailsOption)) {
-            return array_values($emailsOption);
-        }
-
-        return array_values(array_filter(self::DESTINATARIOS_DEFAULT));
     }
 }

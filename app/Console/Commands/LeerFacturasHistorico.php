@@ -45,11 +45,13 @@ class LeerFacturasHistorico extends Command
                     $factura = $this->cfdiService->parsearDesdeRuta(Storage::path($doc->ruta_xml_factura));
 
                     // Actualizar campos
+                    $doc->uuid       = $factura['uuid'];
                     $doc->serie      = $factura['serie'];
                     $doc->folio      = $factura['folio'];
                     $doc->subtotal   = $factura['subtotal'];
                     $doc->total      = $factura['total'];
                     $doc->emisor_rfc = $factura['emisor_rfc'];
+                    $doc->fecha_factura = $factura['fecha'];
                     $doc->save();
                 }
             } catch (\Throwable $e) {

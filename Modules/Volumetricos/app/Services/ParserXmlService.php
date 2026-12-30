@@ -35,8 +35,8 @@ class ParserXmlService
         $permisos       = $import->permisosImport->data;
         $controlGeneral = $import->controlGeneralImport->data;
 
-        $recepcionesConsolidadas = $import->getTodasLasRecepciones();
-        $entregasConsolidadas    = $import->getTodasLasEntregas();
+        $recepcionesConsolidadas = $import->getTodasLasRecepciones() ?? 0;
+        $entregasConsolidadas    = $import->getTodasLasEntregas() ?? 0;
 
         $existencias = (float)$controlGeneral['ExistenciasMesInmediatoAnterior'];
 

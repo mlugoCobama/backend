@@ -71,7 +71,17 @@ class CfdiService
             $totalImpuestosRetenidos   = (float) ($impuestos['TotalImpuestosRetenidos']   ?? 0);
         }
 
+        $xml->registerXPathNamespace('tfd', 'http://www.sat.gob.mx/TimbreFiscalDigital');
+        $timbreNodes = $xml->xpath('//tfd:TimbreFiscalDigital');
+
+        $uuid = '';
+        if (!empty($timbreNodes)) {
+            $timbreAttr = $timbreNodes[0]->attributes();
+            $uuid = strtoupper(trim((string) ($timbreAttr['UUID'] ?? '')));
+        }
+
         return [
+            'uuid'                         => $uuid,
             'version'                      => $version,
             'serie'                        => $serie,
             'folio'                        => $folio,
@@ -145,7 +155,7 @@ public function extraerConceptosCfdi(string $contenido): array
 }
 
 /**
- * Recupera conceptos de un cfdi a partir de un archivo cargado 
+ * Recupera conceptos de un cfdi a partir de un archivo cargado
  */
 public function extraerConceptosUploadFile(UploadedFile $archivo): array
 {
@@ -181,7 +191,7 @@ public function isEntregaTotal($idSolicitud, array $conceptosFactura){
         ->with('unidadMedida')
         ->confirmadas()
         ->get();
-    
+
     $numeroDetalles = count($detalles);
     $numeroConceptosFactura = count($conceptosFactura);
 

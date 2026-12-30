@@ -23,7 +23,7 @@ public function generar($fechaInicio, $fechaFin, $claveCorte, $agencia, $comisio
         $corte->agencia =  $agencia;
         $corte->created_at =   now();
         $corte->save();
- 
+
         $corteId = $corte->id;
 
         // $corteId = DB::connection('autos')->table('com_corte')->insertGetId([
@@ -48,8 +48,7 @@ public function generar($fechaInicio, $fechaFin, $claveCorte, $agencia, $comisio
             $tomaUnidades    = round((float) ($vendedor['toma_unidades'] ?? 0), 2);
             $otros           = round((float) ($vendedor['otros'] ?? 0), 2);
 
-            // NOTA: Si garantia_extendida y seguro_vf3 deben sumarse por separado al total,
-            // agregarlos aquí junto con el cálculo en tabla-concentrado-comisiones.component.ts.
+            // NOTA: Preguntar si es neceseasario agregar garanti extendida y seguro vf3
             $totalComisiones = round($nuevos + $seminuevos + $financiamiento + $seguros + $accesorios + $tomaUnidades + $otros, 2);
 
             $porFactura      = (float) ($vendedor['por_factura'] ?? 0.12);
@@ -99,7 +98,7 @@ public function generar($fechaInicio, $fechaFin, $claveCorte, $agencia, $comisio
 private function marcarPartidas($vendedorId, $corteId, $agencia): void
 {
     $autorizado = EstatusComisionesAutos::AUTORIZADA;
-    $pagado     = EstatusComisionesAutos::PAGADA; 
+    $pagado     = EstatusComisionesAutos::PAGADA;
 
     $autorizadoAutos = EstatusComisionesVentasAutos::REV_RH;
     $pagadoAutos = EstatusComisionesVentasAutos::PAGADO;
@@ -179,13 +178,13 @@ private function marcarPartidas($vendedorId, $corteId, $agencia): void
                 // 'fecha_pago' => now()
             ]);
         }
-        
+
     }
 
     public function comisionesAutorizadasNuevos($idVendedor, $estatus )
     {
         return DB::connection('autos')->select(
-            "SELECT 
+            "SELECT
         cdv.id,
         cdv.estatus,
         cgv.comision_apv_pesos AS comision_apv,
@@ -193,8 +192,8 @@ private function marcarPartidas($vendedorId, $corteId, $agencia): void
         cdv.no_factura AS factura,
         cdv.descripcion AS descripcion,
         CONCAT(cdv.clave_producto,'-',cdv.anio_vehiculo,'-',cdv.no_inventario ) AS inventario,
-        (cdv.utilidad_inicial - (cgv.otros + cgv.gasolina + cgv.previa + cgv.descuentos + cgv.traslados + cgv.descuento_impulso + cgv.total_subsidios + cgv.descuento_gastos + cgv.cortesia + cgv.accesorios + cgv.placas)) AS importe_venta       
-        FROM com_datos_venta cdv 
+        (cdv.utilidad_inicial - (cgv.otros + cgv.gasolina + cgv.previa + cgv.descuentos + cgv.traslados + cgv.descuento_impulso + cgv.total_subsidios + cgv.descuento_gastos + cgv.cortesia + cgv.accesorios + cgv.placas)) AS importe_venta
+        FROM com_datos_venta cdv
         INNER JOIN com_gastos_venta cgv ON cgv.id_datos_venta = cdv.id
         WHERE cdv.clave_producto = 'nu' and cdv.estatus = $estatus and id_vendedor = $idVendedor"
         );
@@ -203,7 +202,7 @@ private function marcarPartidas($vendedorId, $corteId, $agencia): void
     public function comisionesAutorizadasSeminuevos($idVendedor, $estatus)
     {
         return DB::connection('autos')->select(
-            "SELECT 
+            "SELECT
         cdv.id,
         cdv.estatus,
         cgv.comision_apv_pesos AS comision_apv,
@@ -211,8 +210,8 @@ private function marcarPartidas($vendedorId, $corteId, $agencia): void
         cdv.no_factura AS factura,
         cdv.descripcion AS descripcion,
         CONCAT(cdv.clave_producto,'-',cdv.anio_vehiculo,'-',cdv.no_inventario ) AS inventario,
-        (cdv.utilidad_inicial - (cgv.otros + cgv.gasolina + cgv.previa + cgv.descuentos + cgv.traslados + cgv.descuento_impulso + cgv.total_subsidios + cgv.descuento_gastos + cgv.cortesia + cgv.accesorios + cgv.placas)) AS importe_venta       
-        FROM com_datos_venta cdv 
+        (cdv.utilidad_inicial - (cgv.otros + cgv.gasolina + cgv.previa + cgv.descuentos + cgv.traslados + cgv.descuento_impulso + cgv.total_subsidios + cgv.descuento_gastos + cgv.cortesia + cgv.accesorios + cgv.placas)) AS importe_venta
+        FROM com_datos_venta cdv
         INNER JOIN com_gastos_venta cgv ON cgv.id_datos_venta = cdv.id
         WHERE cdv.clave_producto = 'us' and cdv.estatus = $estatus and id_vendedor = $idVendedor"
         );
@@ -221,13 +220,13 @@ private function marcarPartidas($vendedorId, $corteId, $agencia): void
     public function comisionesAutorizadasSeguros($idVendedor, $estatus )
     {
         return DB::connection('autos')->select(
-            "SELECT 
+            "SELECT
             id,
             estatus,
             fecha_emision AS fecha,
             comision_apv_pesos AS comision_apv,
             folio,
-            CONCAT(poliza,' - ',aseguradora) AS descripcion,        
+            CONCAT(poliza,' - ',aseguradora) AS descripcion,
             observaciones,
             prima_neta as importe_venta
         FROM com_seguro
@@ -238,13 +237,13 @@ private function marcarPartidas($vendedorId, $corteId, $agencia): void
     public function comisionesAutorizadasFinanciamiento($idVendedor, $estatus)
     {
         return DB::connection('autos')->select(
-            "SELECT 
+            "SELECT
             id,
             numero_factura,
             no_contrato as descripcion,
             estatus,
             comision_asesor_pesos AS comision_apv,
-            fecha_desembolso,      
+            fecha_desembolso,
             observaciones,
             comision_vf3 as vf3,
             comision_garantia_ext as garantia_ext,
@@ -257,13 +256,13 @@ private function marcarPartidas($vendedorId, $corteId, $agencia): void
     public function comisionesAutorizadasTomaUnidad($idVendedor, $estatus)
     {
         return DB::connection('autos')->select(
-            "SELECT 
+            "SELECT
             id,
             estatus,
             comision_apv_pesos AS comision_apv,
-            CONCAT(vehiculo,'-',no_serie) AS descripcion,  
+            CONCAT(vehiculo,'-',no_serie) AS descripcion,
             no_inventario AS inventario,
-            fecha_toma AS fecha,    
+            fecha_toma AS fecha,
             observaciones,
             '0' as importe_venta
         FROM com_toma_unidad
@@ -274,11 +273,11 @@ private function marcarPartidas($vendedorId, $corteId, $agencia): void
     public function comisionesAutorizadasAccesorios($idVendedor, $estatus)
     {
         return DB::connection('autos')->select(
-            "SELECT 
+            "SELECT
             id,
             estatus,
             comision_apv_pesos AS comision_apv,
-            no_factura AS descripcion,       
+            no_factura AS descripcion,
             observaciones,
             sub_total_factura as importe_venta
         FROM com_accesorios
@@ -289,11 +288,11 @@ private function marcarPartidas($vendedorId, $corteId, $agencia): void
     public function comisionesAutorizadasOtros($idVendedor, $estatus, $tipo = 1)
     {
         return DB::connection('autos')->select(
-            "SELECT 
+            "SELECT
             co.id,
             co.estatus,
             co.importe AS comision_apv,
-            ccc.nombre AS descripcion,       
+            ccc.nombre AS descripcion,
             co.observaciones,
             co.importe as importe_venta
         FROM com_otros co INNER JOIN com_catalogo_conceptos ccc on co.com_catalogo_conceptos_id = ccc.id
@@ -304,11 +303,11 @@ private function marcarPartidas($vendedorId, $corteId, $agencia): void
     public function comisionesAutorizadasOtrosDescuentos($idVendedor, $estatus)
     {
         return DB::connection('autos')->select(
-            "SELECT 
+            "SELECT
             co.id,
             co.estatus,
             co.importe AS comision_apv,
-            ccc.nombre AS descripcion,       
+            ccc.nombre AS descripcion,
             co.observaciones,
             co.importe as importe_venta
         FROM com_otros co INNER JOIN com_catalogo_conceptos ccc on co.com_catalogo_conceptos_id = ccc.id
@@ -346,5 +345,5 @@ private function marcarPartidas($vendedorId, $corteId, $agencia): void
         }
     }
 
-    
+
 }

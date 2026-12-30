@@ -2,7 +2,7 @@
 
 namespace App\Console\Commands;
 
-use App\Queries\SqlServer\Comisiones\TomaUnidadesQuery;
+use App\Queries\SqlServer\Comisiones\FacturaServiciosQuery;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -15,7 +15,7 @@ class ImportarFacturasServicios extends Command
 
     protected $query;
 
-    public function handle(TomaUnidadesQuery $query)
+    public function handle(FacturaServiciosQuery $query)
     {
         $this->query = $query;
         $fechaInicio = $this->argument('fechaInicio') ?? Carbon::yesterday()->toDateString();
@@ -76,7 +76,7 @@ class ImportarFacturasServicios extends Command
         $destino = DB::connection('autos');
 
         $fechas = $this->formatDateToConnection($fechaInicio, $fechaFin, $conexion);
-        $facturas = $this->query->getTomaUnidades($origen, $fechas['fInicio'], $fechas['fFin']);
+        $facturas = $this->query->queryFacturasServicios($origen, $fechas['fInicio'], $fechas['fFin']);
 
         if ($facturas->isEmpty()) return;
 

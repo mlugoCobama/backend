@@ -106,7 +106,7 @@ class RecuperarVentasAgencias extends Command
             $tipoVenta = TipoVenta::where('nombre', $dato->faau_form_TipoVenta)->first();
             if (!$existe && !empty($vendedorId)) {
                 DatosVenta::create([
-                    'fecha_as_salida'   => $dato->fecha_salida,
+                    'fecha_as_salida'   => $dato->fecha_salida ?? null,
                     'fecha_factura'     => $dato->fecha_factura,
                     'no_factura'        => $dato->faau_nofactura,
                     'razon_social'      => $dato->faau_razonfactura,

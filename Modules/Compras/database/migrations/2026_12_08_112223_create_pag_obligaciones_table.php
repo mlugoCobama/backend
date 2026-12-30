@@ -24,7 +24,7 @@ return new class extends Migration
             $table->string('descripcion', 500);
             $table->string('cuenta_contable', 120)->nullable();
             $table->string('tipo_folio_comprobante', 100)->nullable();
-            $table->string('metodo_pago', 10)->nullable()->comment('PPD, PUE');
+            $table->string('metodo_pago', 10)->nullable()->comment('2:PPD, 1:PUE');
             $table->unsignedTinyInteger('frecuencia_pago')->default(1)->comment('1:Extraordinario, 2:Semanal, 3:Quincenal, 4:Mensual, 5:Anual');
             $table->unsignedTinyInteger('prioridad')->default(2)->comment('1:Alta, 2:Media, 3:Baja');
 

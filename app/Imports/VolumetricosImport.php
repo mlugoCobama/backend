@@ -51,26 +51,26 @@ class VolumetricosImport implements Import, WithMultipleSheets
     /**
      * Consolida los registros de las 4 hojas de Recepción en un solo arreglo
      */
-    // public function getTodasLasRecepciones(): array
-    // {
-    //     $consolidado = [];
-    //      foreach ($this->recepcionImports as $import) {
-    //          $consolidado = array_merge($consolidado, $import->data);
-    //      }
-    //     return $consolidado;
-    // }
+    public function getTodasLasRecepciones(): array
+    {
+        $consolidado = [];
+        //  foreach ($this->recepcionImports as $import) {
+        //      $consolidado = array_merge($consolidado, $import->data);
+        //  }
+        return $consolidado;
+    }
 
     /**
      * Consolida los registros de las 4 hojas de Entrega en un solo arreglo
      */
-    // public function getTodasLasEntregas(): array
-    // {
-    //     $consolidado = [];
-    //      foreach ($this->entregaImports as $import) {
-    //          $consolidado = array_merge($consolidado, $import->data);
-    //      }
-    //     return $consolidado;
-    // }
+    public function getTodasLasEntregas(): array
+    {
+        $consolidado = [];
+        //  foreach ($this->entregaImports as $import) {
+        //      $consolidado = array_merge($consolidado, $import->data);
+        //  }
+        return $consolidado;
+    }
 
     /**
      * Retorna la cantidad de documentos procesados por cada hoja de Recepción.

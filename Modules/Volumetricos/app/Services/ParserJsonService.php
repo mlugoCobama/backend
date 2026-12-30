@@ -169,7 +169,7 @@ class ParserJsonService
         // abs() convierte cualquier resultado negativo en positivo
         $diferenciaPositiva = ( $recepciones - $entregas);
 
-        $volExistecniasMes = $volumenExistencias + $diferenciaPositiva;
+        $volExistecniasMes = ($volumenExistencias + $recepciones) - $entregas;
 
         return [
             'ClaveProducto'           => $claveProducto,

@@ -41,7 +41,9 @@ class DocumentosOrdenesCompra extends Model
         'folio',
         'subtotal',
         'emisor_rfc',
-        'total'
+        'total',
+        'uuid',
+        'fecha_factura'
     ];
 
     /**
