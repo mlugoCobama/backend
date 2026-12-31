@@ -136,7 +136,7 @@ class SolicitudesComprasResource extends JsonResource
             4 => ['estado' => 'CANCELADA',              'claseEstado' => 'bg-danger'],
             5 => ['estado' => 'ORDEN DE COMPRA',        'claseEstado' => 'bg-warning'],
             6 => ['estado' => 'AUTORIZADA',             'claseEstado' => 'badge-soft-success'],
-            7 => ['estado' => 'AUTO. A PAGO',           'claseEstado' => 'badge-soft-primary'],
+            7 => ['estado' => 'ESP. AUTORIZACIÓN A PAGO','claseEstado' => 'badge-soft-primary'],
             8 => ['estado' => 'EN SURTIDO',             'claseEstado' => 'bg-primary'],
             9 => ['estado' => 'ENTREGADO PARCIALMENTE', 'claseEstado' => 'badge-soft-dark'],
             10 => ['estado' => 'POR FACTURAR',          'claseEstado' => 'badge-soft-primary'],
